@@ -1,0 +1,17 @@
+# Azure Developer CLI (azd) manifest for Contoso IT Helpdesk AI Agent (.NET 10)
+name: contoso-it-helpdesk-ai-agent
+metadata:
+  template: contoso-it-agent-dotnet10
+
+infra:
+  provider: bicep
+  path: infra
+
+services:
+  web:
+    project: src/ContosoItAgent.Web
+    language: dotnet
+    host: containerapp
+    docker:
+      path: Dockerfile
+      context: .

@@ -1,32 +1,63 @@
 # Contoso IT Helpdesk AI Agent — Azure AI Foundry (.NET 10 / C#)
 
-A **100% C# (.NET 10)** reference implementation with an interactive **Blazor Interactive Server Command Center UI** and Minimal REST APIs, backed by externalized IT runbooks, Azure API Management (AI Gateway) canary routing, scoped episodic memory, capped self-reflection, and Foundry Evals.
+A **100% C# (.NET 10)** enterprise reference application with an interactive **Blazor Interactive Server Command Center UI**, Minimal REST APIs, externalized IT runbooks, Azure API Management (AI Gateway) canary routing, scoped episodic memory, capped self-reflection, and Foundry Evals.
 
-## Documentation (`docs/`)
+Supports both **zero-key Local Simulator Mode** (`SimulationMode = true`) and **Live Azure Container Apps Hosting** (`SimulationMode = false`).
+
+## Documentation (`docs/` & `storyboard/`)
 - [Case Study](docs/Microsoft_AI_Agent_Case_Study.docx)
 - [Product Requirements Document (PRD)](docs/Contoso_IT_Helpdesk_AI_Agent_PRD.docx)
 - [Technical Design Document (TDD)](docs/Contoso_IT_Helpdesk_AI_Agent_TDD.docx)
+- [Visual Blog Storyboard](storyboard/Blog_Storyboard.md) | [LinkedIn Post](storyboard/LinkedIn_Post.md)
 
 ## Architecture Highlights (.NET 10 Solution — `ContosoItAgent.sln`)
-- **`src/ContosoItAgent.Core`**: Pure C# agent engine implementing:
-  - `AgentOrchestrator`: Parallel RAG + Episodic Memory retrieval, APIM canary routing, hard-capped 2-loop Self-Reflection, Tier-2 auto-escalation (`INC-xxxxx`), and OpenTelemetry trace emission.
-  - `AiGatewayService`: Weighted `90% GPT-4o / 10% GPT-4.1` canary routing, `X-Canary-Cohort` header overrides, `llm-token-limit` TPM enforcement, HTTP `429` circuit-breaker failover, and automated rollback.
-  - `EpisodicMemoryStore`: Cosmos DB `/user_id` partition emulator with 90-day TTL, semantic recall, OS-upgrade conflict resolution (`superseded` status), and `DELETE /api/v1/memory/me`.
-  - `SelfReflectionEngine`: `GPT-4o-mini` 3-rule Critique Gate (Runbook Grounding, Memory Consistency, and Safety Guardrails).
-  - `KnowledgeBaseIndex`: Hybrid TF-IDF + cosine vector search over `data/runbooks.json` (**60 externalized IT helpdesk runbooks** across 9 categories) with thread-safe hot-reload.
-  - `FoundryEvalsRunner`: Runs `evals/golden_dataset.jsonl` (**55 detailed multi-session golden cases** across all 9 KB categories, escalations, and safety guardrails) across Stable (`gpt-4o`) and Canary (`gpt-4.1`) cohorts and automatically rolls back APIM canary weights to `0%` on Release Gate failure.
-- **`src/ContosoItAgent.Web`**: ASP.NET Core 10 Minimal APIs (`/api/v1/*`) + interactive **Blazor Interactive Server** UI (`Components/Pages/Home.razor` & `Components/Panels/*`).
-- **`data/runbooks.json`**: 60 editable IT helpdesk runbooks across Networking & VPN, Identity, Endpoint OS, Microsoft 365, Developer Tools, and Security & Hardware (hot-reloadable via UI or `POST /api/v1/kbs/reload`).
-- **`tests/ContosoItAgent.Tests`**: xUnit test suite (`AgentPipelineTests.cs`, 17 test executions).
-- **`infra/`**: Azure Bicep template (`main.bicep`) and APIM AI Gateway policy (`apim-ai-gateway-policy.xml`).
+- **`src/ContosoItAgent.Core`**:
+  - `Abstractions/`: Clean DI contracts (`IKnowledgeBase`, `IEpisodicMemoryStore`, `ILlmInferenceClient`, `IAzureTokenProvider`).
+  - `Azure/`: Production Azure REST/SDK adapters using `DefaultAzureCredential`:
+    - `AzureApimLlmInferenceClient`: Calls Azure APIM AI Gateway (`it-agent-primary` / `it-agent-utility`), forwards `X-User-Id` and `X-Canary-Cohort`, parses `X-Canary-Cohort-Resolved` & `X-Remaining-TPM`, enforces structured JSON `GPT-4o-mini` critique with a deterministic safety floor.
+    - `AzureAiSearchKnowledgeBase`: Queries semantic index `it-runbooks-idx` and ingests `data/runbooks.json` via `POST /api/v1/admin/ingest-kbs`.
+    - `AzureCosmosEpisodicMemoryStore`: Queries & upserts `/user_id`-partitioned episodes with 90-day TTL (`7776000` seconds) using Entra RBAC or Cosmos key auth.
+  - `Services/`:
+    - `AgentOrchestrator`: Parallel RAG + Episodic Memory retrieval, APIM canary routing, capped 2-loop Self-Reflection, Tier-2 auto-escalation (`INC-xxxxx`), and `ActivitySource` OpenTelemetry tags.
+    - `SimulatedLlmInferenceClient`, `KnowledgeBaseIndex`, `EpisodicMemoryStore`, `AiGatewayService`, `SelfReflectionEngine`: Zero-dependency local simulation implementations.
+    - `FoundryEvalsRunner`: Runs `evals/golden_dataset.jsonl` (**55 detailed multi-session golden cases** across all 9 KB categories) across Stable (`gpt-4o`) and Canary (`gpt-4.1`) cohorts with automated APIM rollback.
+- **`src/ContosoItAgent.Web`**: ASP.NET Core 10 Minimal APIs (`/api/v1/*`), `/healthz` + `/readyz` probes, and **Blazor Interactive Server** UI.
+- **`infra/`**: Complete production Bicep (`main.bicep`, `main.bicepparam`), APIM AI Gateway XML policy (`apim-ai-gateway-policy.xml`), and `deploy.sh`.
+- **`Dockerfile` & `azure.yaml`**: Multi-stage `.NET 10` container build + Azure Developer CLI (`azd`) manifest.
+- **`.github/workflows/ci-cd-azure.yml`**: CI gate running xUnit + 55-case Foundry Evals + CD deployment via Azure OIDC.
 
-## Quickstart
+## Local Mode vs. Azure Live Mode
+
+| Layer | Local Simulator (`SimulationMode: true`) | Live Azure Hosting (`SimulationMode: false`) |
+| --- | --- | --- |
+| **Compute** | Local `dotnet run` (`http://127.0.0.1:5055`) | Azure Container Apps (`ca-contoso-it-agent-prod`, HTTPS `:8080`) |
+| **LLM & Gateway** | `SimulatedLlmInferenceClient` + `AiGatewayService` | `AzureApimLlmInferenceClient` -> APIM `StandardV2` -> `gpt-4o` / `gpt-4.1` / `gpt-4o-mini` |
+| **Runbooks (60 KBs)** | `KnowledgeBaseIndex` (`data/runbooks.json`) | `AzureAiSearchKnowledgeBase` (`srch-contoso-it-*` semantic index `it-runbooks-idx`) |
+| **Episodic Memory** | `EpisodicMemoryStore` (`data/contoso_state.json`) | `AzureCosmosEpisodicMemoryStore` (Cosmos DB `contoso-it-agent/episodes`, `/user_id`, 90d TTL) |
+| **Auth** | Local persona dropdown (`X-User-Id`) | System-Assigned Managed Identity (`DefaultAzureCredential`) + Entra ID |
+
+## Quickstart (Local Simulator)
 
 ```bash
 dotnet run --project src/ContosoItAgent.Web
 ```
 
-Then open `http://127.0.0.1:5055` in your browser.
+Open `http://127.0.0.1:5055` in your browser.
+
+## Deploy to Azure
+
+### Option 1: Azure CLI Script (`infra/deploy.sh`)
+```bash
+chmod +x infra/deploy.sh
+./infra/deploy.sh rg-contoso-it-agent-prod eastus2 prod v1
+```
+This deploys **Log Analytics, Application Insights, Key Vault, ACR, Azure AI Services (`gpt-4o`, `gpt-4.1`, `gpt-4o-mini`, `text-embedding-3-large`), Azure AI Search, Cosmos DB (`/user_id`), APIM `StandardV2`, Container Apps**, assigns least-privilege Managed Identity RBAC roles, builds the `.NET 10` Docker image in ACR, and ingests all 60 runbooks into `it-runbooks-idx`.
+
+### Option 2: Azure Developer CLI (`azd`)
+```bash
+azd auth login
+azd up
+```
 
 ## Run Automated Tests
 

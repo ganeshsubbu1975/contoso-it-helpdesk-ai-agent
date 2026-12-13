@@ -1,5 +1,6 @@
 @page "/"
 @inject AiGatewayService Gateway
+@inject ContosoAgentOptions Options
 
 <div class="app-shell" data-theme="@(_isDark ? "dark" : "light")">
     <header class="topbar">
@@ -22,7 +23,9 @@
             <div class="status-pill pill-teal" title="Live APIM Weighted Split">
                 APIM: @Config.StableWeight% GPT-4o / @Config.CanaryWeight% GPT-4.1
             </div>
-            <div class="status-pill pill-blue">.NET 10 Blazor Simulator</div>
+            <div class="status-pill @(Options.SimulationMode ? "pill-blue" : "pill-teal")">
+                @(Options.SimulationMode ? ".NET 10 Blazor Simulator" : "Azure Live Mode")
+            </div>
             <button class="btn btn-ghost" type="button" @onclick="ToggleTheme">
                 @(_isDark ? "Light Theme" : "Dark Theme")
             </button>

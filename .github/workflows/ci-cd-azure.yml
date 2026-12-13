@@ -1,0 +1,64 @@
+name: CI/CD — Build, Foundry Evals Gate & Deploy to Azure
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  build-and-foundry-evals:
+    name: Build .NET 10 & Enforce 55-Case Foundry Evals Gate
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Restore dependencies
+        run: dotnet restore ContosoItAgent.sln
+
+      - name: Build solution
+        run: dotnet build ContosoItAgent.sln --no-restore -c Release
+
+      - name: Run xUnit tests & 55-Case Foundry Evals Release Gates
+        run: dotnet test ContosoItAgent.sln --no-build -c Release --verbosity normal
+
+  deploy-azure-container-app:
+    name: Build ACR Image & Deploy Container App
+    needs: build-and-foundry-evals
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push' && vars.AZURE_CLIENT_ID != ''
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Azure Login (OIDC)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Build & Push Image to ACR + Update Container App
+        run: |
+          IMAGE_TAG="${GITHUB_SHA::8}"
+          az acr build --registry "${{ vars.AZURE_ACR_NAME }}" --image "contoso-it-agent-web:${IMAGE_TAG}" .
+          az containerapp update \
+            --name "${{ vars.AZURE_CONTAINER_APP_NAME }}" \
+            --resource-group "${{ vars.AZURE_RESOURCE_GROUP }}" \
+            --image "${{ vars.AZURE_ACR_LOGIN_SERVER }}/contoso-it-agent-web:${IMAGE_TAG}"
+          APP_URL="https://$(az containerapp show --name "${{ vars.AZURE_CONTAINER_APP_NAME }}" --resource-group "${{ vars.AZURE_RESOURCE_GROUP }}" --query properties.configuration.ingress.fqdn -o tsv)"
+          curl -fsS "${APP_URL}/api/v1/health"
+          curl -fsS -X POST "${APP_URL}/api/v1/admin/ingest-kbs"

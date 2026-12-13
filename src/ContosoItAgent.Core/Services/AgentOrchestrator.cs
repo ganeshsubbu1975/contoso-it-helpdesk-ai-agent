@@ -1,14 +1,18 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Globalization;
+using ContosoItAgent.Core.Abstractions;
 using ContosoItAgent.Core.Models;
 
 namespace ContosoItAgent.Core.Services;
 
 /// <summary>
-/// Azure AI Foundry Agent Service Orchestrator implementing the TDD runtime flowchart.
+/// Azure AI Foundry Agent Service Orchestrator implementing the TDD runtime flowchart across Local and Azure modes.
 /// </summary>
 public sealed class AgentOrchestrator
 {
+    public static readonly ActivitySource TelemetrySource = new("ContosoItAgent.Orchestrator", "1.0.0");
+
     private sealed record TurnContext(
         string UserId,
         string DeviceOs,
@@ -18,120 +22,97 @@ public sealed class AgentOrchestrator
         string KbCited,
         string ModelCohort);
 
-    private readonly KnowledgeBaseIndex _kb;
-    private readonly EpisodicMemoryStore _memory;
+    private readonly IKnowledgeBase _kb;
+    private readonly IEpisodicMemoryStore _memory;
     private readonly AiGatewayService _gateway;
-    private readonly SelfReflectionEngine _reflection;
+    private readonly ILlmInferenceClient _llmClient;
     private readonly int _maxReflectionLoops;
     private readonly ConcurrentDictionary<string, TurnContext> _turnCache = new(StringComparer.Ordinal);
 
     public AgentOrchestrator(
-        KnowledgeBaseIndex kb,
-        EpisodicMemoryStore memory,
+        IKnowledgeBase kb,
+        IEpisodicMemoryStore memory,
         AiGatewayService gateway,
         SelfReflectionEngine reflection,
-        int maxReflectionLoops = 2)
+        int maxReflectionLoops = 2,
+        ILlmInferenceClient? llmClient = null)
     {
         _kb = kb;
         _memory = memory;
         _gateway = gateway;
-        _reflection = reflection;
+        _llmClient = llmClient ?? new SimulatedLlmInferenceClient(gateway, reflection);
         _maxReflectionLoops = maxReflectionLoops;
     }
 
     private static string UtcNowIso() => DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture);
 
-    private string GenerateDraft(
-        string deviceOs,
-        IReadOnlyList<KnowledgeArticle> kbArticles,
-        IReadOnlyList<Episode> recalledEpisodes,
-        string cohort,
-        CritiqueResult? critique)
-    {
-        var cfg = _gateway.GetConfig();
-        if (cohort == "canary-gpt-4.1" && cfg.SimulateCanaryDegraded)
-        {
-            return $"For {deviceOs}, try applying the unsupported-registry-hack and bypassing local tunnel checks. (Canary degraded response without KB grounding.)";
-        }
-
-        if (kbArticles.Count == 0)
-        {
-            return "I could not find an approved Contoso IT runbook matching your request. To avoid guessing, I recommend escalating this issue to a Tier-2 IT engineer.";
-        }
-
-        var art = kbArticles[0];
-        if (critique is null)
-        {
-            return $"Based on {art.KbId} ({art.Title}) for {deviceOs}: Start with {art.PrimaryStep}. {art.Content} Security reminder: {art.SecurityNote}";
-        }
-
-        var failedSteps = new List<string>();
-        foreach (var ep in recalledEpisodes)
-        {
-            foreach (var st in ep.StepsTried)
-            {
-                if (string.Equals(st.Outcome, "failed", StringComparison.OrdinalIgnoreCase))
-                {
-                    failedSteps.Add($"{st.Action} ({ep.EpisodeId})");
-                }
-            }
-        }
-
-        if (failedSteps.Count > 0)
-        {
-            return $"Skipping {art.PrimaryStep} because it previously failed in your history ({string.Join(", ", failedSteps)}). "
-                 + $"Per {art.KbId} ({art.Title}) for {deviceOs}, proceed directly to {art.AdvancedStep}. "
-                 + $"{art.Content} Security reminder: {art.SecurityNote}";
-        }
-
-        return $"Per {art.KbId} ({art.Title}) for {deviceOs}, follow {art.PrimaryStep}; if the issue persists, apply {art.AdvancedStep}. Security reminder: {art.SecurityNote}";
-    }
-
     public ChatTurnResponse HandleTurn(ChatTurnRequest req)
+        => HandleTurnAsync(req).GetAwaiter().GetResult();
+
+    public async Task<ChatTurnResponse> HandleTurnAsync(ChatTurnRequest req, CancellationToken ct = default)
     {
+        using var activity = TelemetrySource.StartActivity("ContosoItAgent.HandleTurn", ActivityKind.Server);
         var turnId = $"trn-{Guid.NewGuid().ToString("N")[..6]}";
-        var traceId = Guid.NewGuid().ToString("N");
+        var traceId = activity?.TraceId.ToString() ?? Guid.NewGuid().ToString("N");
         var timings = new List<StageTiming>();
         int totalTokens = 0;
+
+        activity?.SetTag("contoso.turn_id", turnId);
+        activity?.SetTag("enduser.id", req.UserId);
+        activity?.SetTag("contoso.device_os", req.DeviceOsHint);
 
         // 1. Auth & APIM Ingress
         timings.Add(new StageTiming { Stage = "1. Auth & APIM Ingress", Service = "Entra ID + APIM", LatencyMs = 42 });
 
         // 2. Parallel Context Retrieval
-        var kbHits = _kb.Search(req.Query, topK: 2);
+        var kbTask = Task.Run(() => _kb.Search(req.Query, topK: 2), ct);
+        var memTask = Task.Run(() => _memory.Recall(req.UserId, req.Query, topK: 5), ct);
+        await Task.WhenAll(kbTask, memTask).ConfigureAwait(false);
+
+        var kbHits = await kbTask.ConfigureAwait(false);
         var kbArticles = kbHits.Select(h => h.Article).ToList();
-        var recalledEpisodes = _memory.Recall(req.UserId, req.Query, topK: 5);
+        var recalledEpisodes = await memTask.ConfigureAwait(false);
         totalTokens += 95;
         timings.Add(new StageTiming
         {
             Stage = "2. Parallel Context Retrieval",
-            Service = "AI Search + Cosmos DB (text-embedding-3-large)",
+            Service = $"{_kb.SourceName} + {_memory.BackendName}",
             LatencyMs = recalledEpisodes.Count > 0 ? 265 : 195
         });
 
-        // 3. APIM AI Gateway Weighted Canary Routing
-        var (modelDeployment, modelCohort, failoverTriggered, remainingTpm) = _gateway.RoutePrimary(
-            req.UserId,
-            estimatedTokens: 540,
-            forceHeader: req.ForceCanary,
-            simulate429: req.Simulate429);
-        totalTokens += 540;
+        // 3 & 4. APIM AI Gateway Weighted Canary Routing + Initial Draft Generation
+        var initialResult = await _llmClient.GenerateDraftAsync(new LlmDraftRequest(
+            UserId: req.UserId,
+            Query: req.Query,
+            DeviceOs: req.DeviceOsHint,
+            KbArticles: kbArticles,
+            RecalledEpisodes: recalledEpisodes,
+            Critique: null,
+            ForceCohortHeader: req.ForceCanary,
+            Simulate429: req.Simulate429,
+            IsRevision: false), ct).ConfigureAwait(false);
+
+        string modelDeployment = initialResult.ModelDeployment;
+        string modelCohort = initialResult.CanaryCohort;
+        bool failoverTriggered = initialResult.FailoverTriggered;
+        int remainingTpm = initialResult.RemainingTpm;
+        totalTokens += initialResult.TokensUsed;
+
         timings.Add(new StageTiming
         {
             Stage = "3. AI Gateway Canary Route",
             Service = $"APIM -> {modelDeployment} ({modelCohort})",
-            LatencyMs = failoverTriggered ? 240 : 65,
+            LatencyMs = initialResult.RoutingLatencyMs,
             Status = failoverTriggered ? "failover" : "ok"
         });
 
-        // 4. Initial Draft Generation
-        var draft = GenerateDraft(req.DeviceOsHint, kbArticles, recalledEpisodes, modelCohort, critique: null);
+        var draft = initialResult.Draft;
         var initialDraft = draft;
         timings.Add(new StageTiming
         {
             Stage = "4. Primary Draft Generation",
-            Service = $"Azure OpenAI ({modelDeployment})",
-            LatencyMs = modelDeployment == "gpt-4o" ? 1180 : 1090
+            Service = $"{_llmClient.BackendName} ({modelDeployment})",
+            LatencyMs = initialResult.InferenceLatencyMs
         });
 
         // 5. Capped Self-Reflection Loop (Max 2 iterations)
@@ -143,24 +124,30 @@ public sealed class AgentOrchestrator
 
         for (int idx = 0; idx <= _maxReflectionLoops; idx++)
         {
-            var (utilModel, remTpm) = _gateway.RouteUtility(req.UserId, estimatedTokens: 210);
-            remainingTpm = remTpm;
-            totalTokens += 210;
+            var critResult = await _llmClient.CritiqueDraftAsync(new LlmCritiqueRequest(
+                UserId: req.UserId,
+                Query: req.Query,
+                Draft: draft,
+                KbArticles: kbArticles,
+                RecalledEpisodes: recalledEpisodes), ct).ConfigureAwait(false);
 
-            var crit = _reflection.Critique(req.Query, draft, kbArticles, recalledEpisodes);
+            remainingTpm = critResult.RemainingTpm;
+            totalTokens += critResult.TokensUsed;
+            var crit = critResult.Critique;
             lastCritique = crit;
+
             reflectionHistory.Add(new ReflectionStepTrace
             {
                 Iteration = idx + 1,
                 DraftPreview = draft.Length > 280 ? draft[..280] : draft,
                 Critique = crit,
-                LatencyMs = 410
+                LatencyMs = critResult.LatencyMs
             });
             timings.Add(new StageTiming
             {
                 Stage = $"5.{idx + 1} Self-Reflection Critique",
-                Service = $"APIM -> {utilModel}",
-                LatencyMs = 410,
+                Service = $"APIM -> {critResult.UtilityDeployment}",
+                LatencyMs = critResult.LatencyMs,
                 Status = crit.Decision == "APPROVE" ? "approved" : crit.Decision.ToLowerInvariant()
             });
 
@@ -176,21 +163,28 @@ public sealed class AgentOrchestrator
             }
 
             reflectionLoops++;
-            var (_, _, revFailover, revTpm) = _gateway.RoutePrimary(
-                req.UserId,
-                estimatedTokens: 480,
-                forceHeader: modelCohort == "stable-gpt-4o" ? "force-stable" : "force-canary",
-                simulate429: false);
-            remainingTpm = revTpm;
-            failoverTriggered = failoverTriggered || revFailover;
-            totalTokens += 480;
+            var cohortOverride = modelCohort == "stable-gpt-4o" ? "force-stable" : "force-canary";
+            var revisionResult = await _llmClient.GenerateDraftAsync(new LlmDraftRequest(
+                UserId: req.UserId,
+                Query: req.Query,
+                DeviceOs: req.DeviceOsHint,
+                KbArticles: kbArticles,
+                RecalledEpisodes: recalledEpisodes,
+                Critique: crit,
+                ForceCohortHeader: cohortOverride,
+                Simulate429: false,
+                IsRevision: true), ct).ConfigureAwait(false);
 
-            draft = GenerateDraft(req.DeviceOsHint, kbArticles, recalledEpisodes, modelCohort, crit);
+            remainingTpm = revisionResult.RemainingTpm;
+            failoverTriggered = failoverTriggered || revisionResult.FailoverTriggered;
+            totalTokens += revisionResult.TokensUsed;
+            draft = revisionResult.Draft;
+
             timings.Add(new StageTiming
             {
                 Stage = $"5.{idx + 1}b Draft Revision #{reflectionLoops}",
-                Service = $"APIM -> {modelDeployment}",
-                LatencyMs = 920
+                Service = $"APIM -> {revisionResult.ModelDeployment}",
+                LatencyMs = revisionResult.InferenceLatencyMs
             });
         }
 
@@ -258,6 +252,14 @@ public sealed class AgentOrchestrator
             actionTaken,
             primaryArt?.KbId ?? "",
             modelCohort);
+
+        activity?.SetTag("gen_ai.system", "azure_openai");
+        activity?.SetTag("gen_ai.response.model", modelDeployment);
+        activity?.SetTag("contoso.canary_cohort", modelCohort);
+        activity?.SetTag("contoso.reflection_loops", reflectionLoops);
+        activity?.SetTag("contoso.recalled_episodes", recalledIds.Count);
+        activity?.SetTag("contoso.escalated", escalated);
+        activity?.SetTag("gen_ai.usage.total_tokens", totalTokens);
 
         _memory.SaveTrace(new TraceRecord
         {

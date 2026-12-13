@@ -1,0 +1,11 @@
+**/.git
+**/.vs
+**/.vscode
+**/bin
+**/obj
+docs/
+storyboard/
+**/*.docx
+**/*.png
+**/*.jpg
+data/contoso_state.json

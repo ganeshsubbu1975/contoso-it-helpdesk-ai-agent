@@ -1,4 +1,5 @@
 using System.Text.Json;
+using ContosoItAgent.Core.Abstractions;
 using ContosoItAgent.Core.Models;
 
 namespace ContosoItAgent.Core.Services;
@@ -6,8 +7,10 @@ namespace ContosoItAgent.Core.Services;
 /// <summary>
 /// Externalized Azure AI Search hybrid TF-IDF + vector simulator (it-runbooks-idx) backed by data/runbooks.json.
 /// </summary>
-public sealed class KnowledgeBaseIndex
+public sealed class KnowledgeBaseIndex : IKnowledgeBase
 {
+    public string SourceName => "Local JSON Hybrid Index (data/runbooks.json)";
+
     private static readonly HashSet<string> StopWords = new(StringComparer.Ordinal)
     {
         "the", "a", "an", "is", "my", "for", "to", "on", "in", "and", "of", "with", "after",
@@ -207,4 +210,7 @@ public sealed class KnowledgeBaseIndex
 
         return scored.OrderByDescending(x => x.Score).Take(topK).ToList();
     }
+
+    public Task<int> IngestFromLocalJsonAsync(string runbooksJsonPath, CancellationToken ct = default)
+        => Task.FromResult(Reload());
 }

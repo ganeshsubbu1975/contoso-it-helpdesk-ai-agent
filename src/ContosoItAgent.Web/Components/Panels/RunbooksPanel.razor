@@ -1,5 +1,5 @@
-@inject KnowledgeBaseIndex KbIndex
-@inject EpisodicMemoryStore Memory
+@inject IKnowledgeBase KbIndex
+@inject IEpisodicMemoryStore Memory
 
 <div class="two-col-grid">
     <div class="panel">
@@ -8,7 +8,7 @@
                 <h2>Azure AI Search — IT Runbooks</h2>
                 <p class="muted">
                     <span class="badge badge-teal">@KbIndex.ListAll().Count Runbooks</span>
-                    Loaded from <code>data/runbooks.json</code> · Hybrid TF-IDF + Vector Index
+                    @KbIndex.SourceName · Hybrid Search
                 </p>
             </div>
             <div class="btn-group">

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using ContosoItAgent.Core.Abstractions;
 using ContosoItAgent.Core.Models;
 
 namespace ContosoItAgent.Core.Services;
@@ -7,8 +8,10 @@ namespace ContosoItAgent.Core.Services;
 /// <summary>
 /// Thread-safe Cosmos DB Episodic Memory emulator partitioned by /user_id, with 90-day TTL & OS conflict resolution.
 /// </summary>
-public sealed class EpisodicMemoryStore
+public sealed class EpisodicMemoryStore : IEpisodicMemoryStore
 {
+    public string BackendName => "Local Cosmos DB Emulator (JSON)";
+
     private readonly Lock _lock = new();
     private readonly string? _persistencePath;
     private readonly Dictionary<string, Episode> _episodes = new(StringComparer.Ordinal);
