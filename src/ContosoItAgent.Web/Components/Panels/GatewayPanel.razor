@@ -1,0 +1,156 @@
+@inject AiGatewayService Gateway
+
+<div class="two-col-grid">
+    <div class="panel">
+        <div class="panel-header">
+            <div>
+                <h2>Azure API Management — AI Gateway Control Plane</h2>
+                <p class="muted">Weighted canary routing, llm-token-limit TPM quotas, and HTTP 429 circuit breakers</p>
+            </div>
+        </div>
+
+        <div class="form-stack">
+            <div class="control-block">
+                <div class="row-between">
+                    <label><strong>Weighted Canary Split (GPT-4.1 Canary %)</strong></label>
+                    <span class="badge badge-blue">@(100 - _canaryWeight)% GPT-4o / @_canaryWeight% GPT-4.1</span>
+                </div>
+                <input class="range-input" type="range" min="0" max="100" step="5" @bind="_canaryWeight" @bind:event="oninput" />
+            </div>
+
+            <div class="control-block">
+                <div class="row-between">
+                    <label><strong>llm-token-limit (TPM per User)</strong></label>
+                    <span class="muted small">Remaining: @Gateway.GetUserRemainingTpm(UserId).ToString("N0") TPM</span>
+                </div>
+                <input class="text-input" type="number" min="1000" max="500000" step="1000" @bind="_tpmLimit" />
+            </div>
+
+            <label class="toggle-row">
+                <input type="checkbox" @bind="_sim429" />
+                <span><strong>Simulate Canary HTTP 429</strong> — Trips circuit breaker and fails over to stable GPT-4o</span>
+            </label>
+
+            <label class="toggle-row">
+                <input type="checkbox" @bind="_simDegraded" />
+                <span><strong>Simulate Canary Model Degradation</strong> — Causes Foundry Evals to detect low Groundedness &amp; auto-rollback</span>
+            </label>
+
+            <label class="toggle-row">
+                <input type="checkbox" @bind="_autoRollback" />
+                <span><strong>Enable Foundry Evals Auto-Rollback</strong> — Automatically resets canary weight to 0% if gate fails</span>
+            </label>
+
+            <div class="btn-group">
+                <button class="btn btn-primary" type="button" @onclick="ApplyConfig">Apply Gateway Config</button>
+                <button class="btn btn-ghost" type="button" @onclick="ResetCircuitBreaker">Reset Circuit Breaker</button>
+            </div>
+
+            @if (!string.IsNullOrEmpty(Config.LastRollbackReason))
+            {
+                <div class="alert alert-warn">@Config.LastRollbackReason</div>
+            }
+        </div>
+
+        <h3 class="mt-16">Backend Pool Health</h3>
+        <div class="backend-grid">
+            <div class="backend-card">
+                <div class="row-between"><strong>gpt-4o (Stable)</strong><span class="badge badge-green">Healthy</span></div>
+                <div class="muted small">Primary production pool · East US 2 + Sweden Central</div>
+            </div>
+            <div class="backend-card">
+                <div class="row-between">
+                    <strong>gpt-4.1 (Canary)</strong>
+                    @if (Config.CircuitBreakerTripped || Config.SimulateCanary429)
+                    {
+                        <span class="badge badge-amber">Circuit Breaker Tripped (Failover)</span>
+                    }
+                    else if (Config.SimulateCanaryDegraded)
+                    {
+                        <span class="badge badge-red">Degraded (Low Groundedness)</span>
+                    }
+                    else
+                    {
+                        <span class="badge badge-green">Healthy</span>
+                    }
+                </div>
+                <div class="muted small">Candidate rollout pool · Monitored via canary_cohort</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="panel">
+        <div class="panel-header">
+            <div>
+                <h2>APIM Inbound Policy XML</h2>
+                <p class="muted">Live policy definition from infra/apim-ai-gateway-policy.xml</p>
+            </div>
+        </div>
+        <pre class="code-box tall">@_policyXml</pre>
+    </div>
+</div>
+
+@code {
+    [Parameter] public string UserId { get; set; } = "entra-uid-sarah-8492";
+    [Parameter] public EventCallback<string> OnNotify { get; set; }
+    [Parameter] public EventCallback OnStateChanged { get; set; }
+
+    private int _canaryWeight;
+    private int _tpmLimit;
+    private bool _sim429;
+    private bool _simDegraded;
+    private bool _autoRollback;
+    private string _policyXml = string.Empty;
+
+    private GatewayConfig Config => Gateway.GetConfig();
+
+    protected override void OnInitialized()
+    {
+        SyncFromService();
+        var root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+        var candidate = Path.Combine(root, "infra", "apim-ai-gateway-policy.xml");
+        if (!File.Exists(candidate))
+        {
+            candidate = Path.Combine(Directory.GetCurrentDirectory(), "infra", "apim-ai-gateway-policy.xml");
+        }
+        _policyXml = File.Exists(candidate) ? File.ReadAllText(candidate) : "<!-- Policy XML loaded from infra/apim-ai-gateway-policy.xml -->";
+    }
+
+    public void SyncFromService()
+    {
+        var c = Gateway.GetConfig();
+        _canaryWeight = c.CanaryWeight;
+        _tpmLimit = c.TpmLimit;
+        _sim429 = c.SimulateCanary429;
+        _simDegraded = c.SimulateCanaryDegraded;
+        _autoRollback = c.AutoRollbackEnabled;
+    }
+
+    private async Task ApplyConfig()
+    {
+        Gateway.UpdateConfig(new GatewayUpdateRequest
+        {
+            StableWeight = 100 - _canaryWeight,
+            CanaryWeight = _canaryWeight,
+            TpmLimit = _tpmLimit,
+            SimulateCanary429 = _sim429,
+            SimulateCanaryDegraded = _simDegraded,
+            AutoRollbackEnabled = _autoRollback
+        });
+        await OnNotify.InvokeAsync("APIM AI Gateway configuration updated");
+        await OnStateChanged.InvokeAsync();
+    }
+
+    private async Task ResetCircuitBreaker()
+    {
+        Gateway.UpdateConfig(new GatewayUpdateRequest
+        {
+            SimulateCanary429 = false,
+            SimulateCanaryDegraded = false,
+            ResetCircuitBreaker = true
+        });
+        SyncFromService();
+        await OnNotify.InvokeAsync("Circuit breaker reset");
+        await OnStateChanged.InvokeAsync();
+    }
+}

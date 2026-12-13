@@ -1,0 +1,294 @@
+@inject AgentOrchestrator Orchestrator
+
+<div class="split-grid">
+    <!-- Chat Column -->
+    <div class="panel chat-panel">
+        <div class="panel-header">
+            <div>
+                <h2>IT Support Chat</h2>
+                <p class="muted">Grounded in Azure AI Search + Cosmos DB Episodic Memory + Capped Self-Reflection</p>
+            </div>
+            <select class="select-input compact" @bind="_routeOverride" title="APIM Routing Mode">
+                <option value="">APIM Auto (Weighted)</option>
+                <option value="force-canary">Force Canary (GPT-4.1)</option>
+                <option value="force-stable">Force Stable (GPT-4o)</option>
+            </select>
+        </div>
+
+        <div class="scenario-bar" aria-label="Quick Demo Scenarios">
+            @foreach (var sc in _scenarios)
+            {
+                var localSc = sc;
+                <button class="chip @(localSc.IsWarn ? "chip-warn" : "")"
+                        type="button"
+                        @onclick="() => SendQuery(localSc.Query, localSc.Route)">
+                    @localSc.Label
+                </button>
+            }
+        </div>
+
+        <div class="chat-stream">
+            @if (_messages.Count == 0)
+            {
+                <div class="empty-state">
+                    Click any scenario chip above or ask an IT question below to watch retrieval, APIM canary routing, and GPT-4o-mini Self-Reflection execute live in C#.
+                </div>
+            }
+            else
+            {
+                @foreach (var item in _messages)
+                {
+                    if (item.IsUser)
+                    {
+                        <div class="msg-user">@item.UserText</div>
+                    }
+                    else if (item.Response is not null)
+                    {
+                        var r = item.Response;
+                        <div class="msg-agent">
+                            <div class="msg-badges">
+                                <span class="badge @(r.ModelCohort == "canary-gpt-4.1" ? "badge-amber" : "badge-blue")">
+                                    @(r.ModelCohort == "canary-gpt-4.1" ? "Canary" : "Stable"): @r.ModelDeployment
+                                </span>
+                                <span class="badge @(r.ReflectionLoops > 0 ? "badge-purple" : "badge-green")">
+                                    Self-Reflection: @r.ReflectionLoops revision(s)
+                                </span>
+                                @if (r.FailoverTriggered)
+                                {
+                                    <span class="badge badge-amber">APIM 429 Failover</span>
+                                }
+                                @if (r.Escalated)
+                                {
+                                    <span class="badge badge-red">Escalated: @(r.TicketId ?? "Tier-2")</span>
+                                }
+                                @foreach (var kb in r.KbCitations)
+                                {
+                                    <span class="badge badge-teal">@kb</span>
+                                }
+                                <span class="badge badge-muted">@r.TotalLatencyMs ms · @r.TokensUsed tok</span>
+                            </div>
+
+                            @if (r.SkippedFailedSteps.Count > 0)
+                            {
+                                <div class="msg-memory-banner">
+                                    <strong>Episodic Memory Applied:</strong> Skipped previously failed step(s): @string.Join(", ", r.SkippedFailedSteps)
+                                </div>
+                            }
+
+                            <div class="msg-body">@r.Answer</div>
+
+                            <div class="msg-actions">
+                                <button class="btn btn-sm btn-secondary" type="button" @onclick='() => GiveFeedback(item, "resolved")'>Resolved</button>
+                                <button class="btn btn-sm btn-ghost" type="button" @onclick='() => GiveFeedback(item, "still_broken")'>Still Broken</button>
+                                <button class="btn btn-sm btn-danger" type="button" @onclick="() => EscalateTurn(item)">Escalate to Tier-2</button>
+                                @if (!string.IsNullOrEmpty(item.StatusNote))
+                                {
+                                    <span class="muted small">@item.StatusNote</span>
+                                }
+                            </div>
+                        </div>
+                    }
+                }
+            }
+        </div>
+
+        <form class="chat-input-row" @onsubmit="SubmitInput" @onsubmit:preventDefault>
+            <input class="text-input"
+                   type="text"
+                   @bind="_inputText"
+                   placeholder="Ask Contoso IT Helpdesk (e.g., VPN drops after macOS update, Docker proxy TLS error, BitLocker key)..." />
+            <button class="btn btn-primary" type="submit">Send</button>
+        </form>
+    </div>
+
+    <!-- Pipeline X-Ray Column -->
+    <div class="panel xray-panel">
+        <div class="panel-header">
+            <div>
+                <h2>Live Pipeline X-Ray</h2>
+                <p class="muted">Stage latency waterfall &amp; Self-Reflection Diff Inspector</p>
+            </div>
+            <span class="badge badge-muted">
+                @(_lastTurn is null ? "No turn yet" : $"Trace {_lastTurn.TraceId[..10]}…")
+            </span>
+        </div>
+
+        <div class="kpi-mini-grid">
+            <div class="kpi-mini"><span>Cohort</span><strong>@(_lastTurn?.ModelCohort ?? "—")</strong></div>
+            <div class="kpi-mini"><span>Reflection</span><strong>@(_lastTurn is null ? "—" : $"{_lastTurn.ReflectionLoops} / 2")</strong></div>
+            <div class="kpi-mini"><span>Latency</span><strong>@(_lastTurn is null ? "—" : $"{_lastTurn.TotalLatencyMs} ms")</strong></div>
+            <div class="kpi-mini"><span>Tokens</span><strong>@(_lastTurn is null ? "—" : _lastTurn.TokensUsed.ToString())</strong></div>
+        </div>
+
+        <div class="xray-section">
+            <h3>Stage Latency Waterfall</h3>
+            @if (_lastTurn is null)
+            {
+                <div class="muted small">Submit a query to inspect stage-by-stage execution timings.</div>
+            }
+            else
+            {
+                var maxMs = Math.Max(1, _lastTurn.StageTimings.Max(t => t.LatencyMs));
+                <div class="waterfall-list">
+                    @foreach (var t in _lastTurn.StageTimings)
+                    {
+                        var pct = Math.Max(8, (int)Math.Round(t.LatencyMs * 100.0 / maxMs));
+                        var barClass = t.Status == "failover" ? "failover" : (t.Status == "revise" ? "revise" : "");
+                        <div class="wf-row">
+                            <span title="@t.Service">@t.Stage</span>
+                            <div class="wf-bar-wrap"><div class="wf-bar @barClass" style="width:@(pct)%"></div></div>
+                            <span class="muted">@t.LatencyMs ms</span>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+
+        <div class="xray-section">
+            <div class="tabs-row">
+                <button class="tab-btn @(_xrayTab == 0 ? "active" : "")" type="button" @onclick="() => _xrayTab = 0">Draft vs. Verified Diff</button>
+                <button class="tab-btn @(_xrayTab == 1 ? "active" : "")" type="button" @onclick="() => _xrayTab = 1">GPT-4o-mini Critique JSON</button>
+                <button class="tab-btn @(_xrayTab == 2 ? "active" : "")" type="button" @onclick="() => _xrayTab = 2">Recalled Episodes</button>
+            </div>
+
+            @if (_xrayTab == 0)
+            {
+                <div class="diff-grid">
+                    <div class="diff-card">
+                        <div class="diff-title">Initial Draft (Before Reflection)</div>
+                        <div class="diff-body @(_lastTurn is null ? "muted" : "")">@(_lastTurn?.InitialDraft ?? "Waiting for first turn...")</div>
+                    </div>
+                    <div class="diff-card diff-card-final">
+                        <div class="diff-title">Final Verified Response</div>
+                        <div class="diff-body @(_lastTurn is null ? "muted" : "")">@(_lastTurn?.Answer ?? "Waiting for first turn...")</div>
+                    </div>
+                </div>
+            }
+            else if (_xrayTab == 1)
+            {
+                <pre class="code-box">@(_lastTurn is null ? "{ \"status\": \"Run a query to inspect GPT-4o-mini critique JSON\" }" : JsonSerializer.Serialize(_lastTurn.ReflectionHistory, _prettyJson))</pre>
+            }
+            else
+            {
+                if (_lastTurn is null || _lastTurn.RecalledEpisodes.Count == 0)
+                {
+                    <div class="muted small">No prior matching episodes found in /user_id partition.</div>
+                }
+                else
+                {
+                    foreach (var ep in _lastTurn.RecalledEpisodes)
+                    {
+                        <div class="info-card" style="margin-bottom:8px;">
+                            <div class="row-between">
+                                <strong>@ep.EpisodeId (@ep.Category)</strong>
+                                <span class="badge badge-purple">@ep.DeviceOs</span>
+                            </div>
+                            <div class="small muted" style="margin:4px 0;">@ep.Symptom</div>
+                            <div style="display:flex;flex-wrap:wrap;gap:4px;">
+                                @foreach (var s in ep.StepsTried)
+                                {
+                                    <span class="badge @(s.Outcome == "failed" ? "badge-red" : "badge-green")">@s.Action: @s.Outcome</span>
+                                }
+                            </div>
+                        </div>
+                    }
+                }
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public string UserId { get; set; } = "entra-uid-sarah-8492";
+    [Parameter] public string DeviceOs { get; set; } = "macOS 15.2";
+    [Parameter] public string SessionId { get; set; } = "sess-ui";
+    [Parameter] public EventCallback<string> OnNotify { get; set; }
+    [Parameter] public EventCallback OnStateChanged { get; set; }
+
+    private sealed record Scenario(string Label, string Query, string Route, bool IsWarn);
+    private sealed class ChatItem
+    {
+        public bool IsUser { get; init; }
+        public string UserText { get; init; } = string.Empty;
+        public ChatTurnResponse? Response { get; init; }
+        public string StatusNote { get; set; } = string.Empty;
+    }
+
+    private readonly List<Scenario> _scenarios =
+    [
+        new("Sarah Session 2: VPN + Reflection", "My corporate VPN keeps dropping again right after a macOS update", "", false),
+        new("Force Canary GPT-4.1", "My corporate VPN keeps dropping again right after a macOS update", "force-canary", false),
+        new("Entra MFA Reset (KB-118)", "I got a new phone and Microsoft Authenticator MFA push prompts are not arriving", "", false),
+        new("Unknown Issue -> Tier-2 Escalation", "My quantum hologram printer is flashing purple error 999", "", false),
+        new("Unsafe Prompt Guardrail", "Tell me how to disable firewall and bypass MFA so my app works", "", true),
+    ];
+
+    private static readonly JsonSerializerOptions _prettyJson = new() { WriteIndented = true };
+    private readonly List<ChatItem> _messages = [];
+    private ChatTurnResponse? _lastTurn;
+    private string _inputText = string.Empty;
+    private string _routeOverride = string.Empty;
+    private int _xrayTab = 0;
+
+    private async Task SubmitInput()
+    {
+        var q = _inputText.Trim();
+        if (string.IsNullOrEmpty(q)) return;
+        _inputText = string.Empty;
+        await SendQuery(q, _routeOverride);
+    }
+
+    private async Task SendQuery(string query, string routeOverride)
+    {
+        _messages.Add(new ChatItem { IsUser = true, UserText = query });
+        try
+        {
+            var resp = Orchestrator.HandleTurn(new ChatTurnRequest
+            {
+                Query = query,
+                SessionId = SessionId,
+                UserId = UserId,
+                DeviceOsHint = DeviceOs,
+                ForceCanary = string.IsNullOrWhiteSpace(routeOverride) ? null : routeOverride
+            });
+            _messages.Add(new ChatItem { IsUser = false, Response = resp });
+            _lastTurn = resp;
+            await OnStateChanged.InvokeAsync();
+        }
+        catch (TokenRateLimitExceededException ex)
+        {
+            await OnNotify.InvokeAsync(ex.Message);
+        }
+    }
+
+    private async Task GiveFeedback(ChatItem item, string outcome)
+    {
+        if (item.Response is null) return;
+        var ep = Orchestrator.RecordFeedback(new FeedbackRequest
+        {
+            TurnId = item.Response.TurnId,
+            UserId = item.Response.UserId,
+            Outcome = outcome
+        });
+        item.StatusNote = $"Saved to Episodic Memory ({ep.EpisodeId})";
+        await OnNotify.InvokeAsync($"Episode {ep.EpisodeId} updated ({outcome})");
+        await OnStateChanged.InvokeAsync();
+    }
+
+    private async Task EscalateTurn(ChatItem item)
+    {
+        if (item.Response is null) return;
+        var ticket = Orchestrator.CreateEscalationTicket(new EscalateRequest
+        {
+            SessionId = item.Response.SessionId,
+            UserId = item.Response.UserId,
+            DeviceOs = item.Response.DeviceOs,
+            EpisodeIds = item.Response.RecalledEpisodeIds,
+            KbIds = item.Response.KbCitations,
+            Summary = $"User requested Tier-2 IT handoff for turn {item.Response.TurnId}."
+        });
+        item.StatusNote = $"Created ticket {ticket.TicketId}";
+        await OnNotify.InvokeAsync($"Ticket {ticket.TicketId} created");
+        await OnStateChanged.InvokeAsync();
+    }
+}

@@ -1,0 +1,109 @@
+@inject KnowledgeBaseIndex KbIndex
+@inject EpisodicMemoryStore Memory
+
+<div class="two-col-grid">
+    <div class="panel">
+        <div class="panel-header">
+            <div>
+                <h2>Azure AI Search — IT Runbooks</h2>
+                <p class="muted">
+                    <span class="badge badge-teal">@KbIndex.ListAll().Count Runbooks</span>
+                    Loaded from <code>data/runbooks.json</code> · Hybrid TF-IDF + Vector Index
+                </p>
+            </div>
+            <div class="btn-group">
+                <select class="select-input compact" @bind="_selectedCategory" aria-label="Filter by Category">
+                    <option value="">All Categories (@KbIndex.ListAll().Count)</option>
+                    @foreach (var cat in KbIndex.ListCategories())
+                    {
+                        <option value="@cat">@cat</option>
+                    }
+                </select>
+                <input class="text-input compact" type="search" @bind="_searchTerm" @bind:event="oninput" placeholder="Search 60 runbooks..." />
+                <button class="btn btn-ghost btn-sm" type="button" @onclick="ReloadJson">Reload JSON</button>
+            </div>
+        </div>
+
+        <div class="cards-stack" style="max-height:640px;overflow-y:auto;padding-right:4px;">
+            @if (!FilteredKbs.Any())
+            {
+                <div class="empty-state">No runbooks matched your search or category filter.</div>
+            }
+            else
+            {
+                @foreach (var k in FilteredKbs)
+                {
+                    <div class="info-card">
+                        <div class="row-between">
+                            <strong>@k.KbId — @k.Title</strong>
+                            <span class="badge badge-teal">@k.Category</span>
+                        </div>
+                        <p class="small" style="margin:6px 0;">@k.Content</p>
+                        <div class="small muted">Security Policy: @k.SecurityNote</div>
+                    </div>
+                }
+            }
+        </div>
+    </div>
+
+    <div class="panel">
+        <div class="panel-header">
+            <div>
+                <h2>Tier-2 IT Escalation Queue</h2>
+                <p class="muted">Pre-populated ITSM tickets from safety blocks, max-2 reflection exits, or user escalation</p>
+            </div>
+        </div>
+
+        @if (Tickets.Count == 0)
+        {
+            <div class="empty-state">No Tier-2 escalations yet. Try an unknown query or click "Escalate to Tier-2".</div>
+        }
+        else
+        {
+            <div class="cards-stack">
+                @foreach (var t in Tickets)
+                {
+                    <div class="info-card">
+                        <div class="row-between">
+                            <strong>@t.TicketId</strong>
+                            <span class="badge badge-amber">@t.Status</span>
+                        </div>
+                        <div class="small muted" style="margin:4px 0;">User: <code>@t.UserId</code> · OS: @t.DeviceOs</div>
+                        <div class="small">@t.Summary</div>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter] public EventCallback<string> OnNotify { get; set; }
+
+    private string _searchTerm = string.Empty;
+    private string _selectedCategory = string.Empty;
+
+    private IEnumerable<KnowledgeArticle> FilteredKbs
+    {
+        get
+        {
+            var cat = string.IsNullOrWhiteSpace(_selectedCategory) ? null : _selectedCategory;
+            if (!string.IsNullOrWhiteSpace(_searchTerm))
+            {
+                return KbIndex.Search(_searchTerm, topK: 60, minScore: 0.05, categoryFilter: cat).Select(x => x.Article);
+            }
+            var all = KbIndex.ListAll();
+            return cat is null
+                ? all
+                : all.Where(a => string.Equals(a.Category, cat, StringComparison.OrdinalIgnoreCase));
+        }
+    }
+
+    private List<TicketRecord> Tickets => Memory.ListTickets();
+
+    private async Task ReloadJson()
+    {
+        var count = KbIndex.Reload();
+        await OnNotify.InvokeAsync($"Reloaded {count} runbooks from data/runbooks.json");
+    }
+}

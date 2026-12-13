@@ -1,0 +1,157 @@
+@page "/"
+@inject AiGatewayService Gateway
+
+<div class="app-shell" data-theme="@(_isDark ? "dark" : "light")">
+    <header class="topbar">
+        <div class="brand">
+            <div class="brand-logo" aria-hidden="true">C#</div>
+            <div>
+                <div class="brand-title">Contoso IT Helpdesk AI Agent</div>
+                <div class="brand-sub">Azure AI Foundry • APIM AI Gateway • Episodic Memory • Self-Reflection • Foundry Evals (.NET 10)</div>
+            </div>
+        </div>
+        <div class="topbar-controls">
+            <label class="control-group">
+                <span class="control-label">Employee Persona</span>
+                <select class="select-input" value="@_userId" @onchange="OnPersonaChanged">
+                    <option value="entra-uid-sarah-8492">Sarah Chen (macOS 15.2)</option>
+                    <option value="entra-uid-marcus-3107">Marcus Vance (Windows 11)</option>
+                    <option value="entra-uid-priya-5514">Priya Nair (macOS 15.1)</option>
+                </select>
+            </label>
+            <div class="status-pill pill-teal" title="Live APIM Weighted Split">
+                APIM: @Config.StableWeight% GPT-4o / @Config.CanaryWeight% GPT-4.1
+            </div>
+            <div class="status-pill pill-blue">.NET 10 Blazor Simulator</div>
+            <button class="btn btn-ghost" type="button" @onclick="ToggleTheme">
+                @(_isDark ? "Light Theme" : "Dark Theme")
+            </button>
+        </div>
+    </header>
+
+    <div class="main-layout">
+        <aside class="sidebar">
+            <nav class="nav-list" aria-label="Primary Navigation">
+                <button class="nav-item @(_activeView == "chat" ? "active" : "")" type="button" @onclick='() => _activeView = "chat"'>
+                    <span class="nav-dot"></span>Helpdesk &amp; X-Ray
+                </button>
+                <button class="nav-item @(_activeView == "memory" ? "active" : "")" type="button" @onclick='() => _activeView = "memory"'>
+                    <span class="nav-dot"></span>Episodic Memory
+                </button>
+                <button class="nav-item @(_activeView == "gateway" ? "active" : "")" type="button" @onclick='() => _activeView = "gateway"'>
+                    <span class="nav-dot"></span>AI Gateway &amp; Canary
+                </button>
+                <button class="nav-item @(_activeView == "evals" ? "active" : "")" type="button" @onclick='() => _activeView = "evals"'>
+                    <span class="nav-dot"></span>Foundry Evals &amp; OTel
+                </button>
+                <button class="nav-item @(_activeView == "kbs" ? "active" : "")" type="button" @onclick='() => _activeView = "kbs"'>
+                    <span class="nav-dot"></span>Runbooks &amp; Tickets
+                </button>
+            </nav>
+
+            <div class="sidebar-card">
+                <div class="sidebar-card-title">Live Architecture Stack</div>
+                <ul class="stack-list">
+                    <li><span>Runtime</span><strong>.NET 10 / C#</strong></li>
+                    <li><span>Orchestrator</span><strong>Foundry Agent</strong></li>
+                    <li><span>Primary</span><strong>GPT-4o / GPT-4.1</strong></li>
+                    <li><span>Critique/Mem</span><strong>GPT-4o-mini</strong></li>
+                    <li><span>Vectors</span><strong>text-embed-3-lg</strong></li>
+                    <li><span>Gateway</span><strong>APIM AI Gateway</strong></li>
+                    <li><span>Eval Judge</span><strong>Foundry GPT-4o</strong></li>
+                </ul>
+            </div>
+        </aside>
+
+        <main class="content-area">
+            @if (_activeView == "chat")
+            {
+                <HelpdeskPanel UserId="@_userId"
+                               DeviceOs="@_deviceOs"
+                               SessionId="@_sessionId"
+                               OnNotify="Notify"
+                               OnStateChanged="RefreshHeader" />
+            }
+            else if (_activeView == "memory")
+            {
+                <MemoryPanel UserId="@_userId"
+                             OnNotify="Notify"
+                             OnOsChanged="HandleOsChanged" />
+            }
+            else if (_activeView == "gateway")
+            {
+                <GatewayPanel UserId="@_userId"
+                              OnNotify="Notify"
+                              OnStateChanged="RefreshHeader" />
+            }
+            else if (_activeView == "evals")
+            {
+                <EvalsPanel OnNotify="Notify"
+                            OnStateChanged="RefreshHeader" />
+            }
+            else
+            {
+                <RunbooksPanel OnNotify="Notify" />
+            }
+        </main>
+    </div>
+
+    @if (!string.IsNullOrEmpty(_toastMessage))
+    {
+        <div class="toast">@_toastMessage</div>
+    }
+</div>
+
+@code {
+    private string _activeView = "chat";
+    private string _userId = "entra-uid-sarah-8492";
+    private string _deviceOs = "macOS 15.2";
+    private string _sessionId = $"sess-ui-{Guid.NewGuid().ToString("N")[..5]}";
+    private bool _isDark = true;
+    private string? _toastMessage;
+    private CancellationTokenSource? _toastCts;
+
+    private GatewayConfig Config => Gateway.GetConfig();
+
+    private void OnPersonaChanged(ChangeEventArgs e)
+    {
+        var uid = e.Value?.ToString() ?? "entra-uid-sarah-8492";
+        _userId = uid;
+        _deviceOs = uid switch
+        {
+            "entra-uid-marcus-3107" => "Windows 11",
+            "entra-uid-priya-5514" => "macOS 15.1",
+            _ => "macOS 15.2"
+        };
+        _sessionId = $"sess-ui-{Guid.NewGuid().ToString("N")[..5]}";
+        _ = Notify($"Switched persona ({_deviceOs})");
+    }
+
+    private void HandleOsChanged(string newOs)
+    {
+        _deviceOs = newOs;
+        StateHasChanged();
+    }
+
+    private void RefreshHeader() => StateHasChanged();
+
+    private void ToggleTheme() => _isDark = !_isDark;
+
+    private async Task Notify(string msg)
+    {
+        _toastCts?.Cancel();
+        _toastCts = new CancellationTokenSource();
+        var token = _toastCts.Token;
+        _toastMessage = msg;
+        StateHasChanged();
+        try
+        {
+            await Task.Delay(3200, token);
+            _toastMessage = null;
+            StateHasChanged();
+        }
+        catch (TaskCanceledException)
+        {
+        }
+    }
+}

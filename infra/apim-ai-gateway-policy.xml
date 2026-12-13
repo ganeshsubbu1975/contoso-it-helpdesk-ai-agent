@@ -1,0 +1,56 @@
+<policies>
+  <inbound>
+    <base />
+    <!-- 1. Validate Microsoft Entra ID JWT -->
+    <validate-azure-ad-token tenant-id="{{entra-tenant-id}}" failed-validation-httpcode="401">
+      <audiences>
+        <audience>api://contoso-it-helpdesk-agent</audience>
+      </audiences>
+    </validate-azure-ad-token>
+
+    <!-- 2. Enforce per-user Token-Per-Minute (TPM) quota -->
+    <llm-token-limit tokens-per-minute="20000"
+                     counter-key="@(context.Request.Headers.GetValueOrDefault("X-User-Id", "anonymous"))"
+                     estimate-prompt-tokens="true"
+                     remaining-tokens-header-name="X-Remaining-TPM" />
+
+    <!-- 3. Weighted Canary Routing (90% Stable GPT-4o / 10% Canary GPT-4.1) + Header Override -->
+    <choose>
+      <when condition="@(context.Request.Headers.GetValueOrDefault("X-Canary-Cohort", "") == "force-canary")">
+        <set-backend-service backend-id="aoai-gpt41-canary" />
+        <set-variable name="canaryCohort" value="canary-gpt-4.1" />
+      </when>
+      <when condition="@(context.Request.Headers.GetValueOrDefault("X-Canary-Cohort", "") == "force-stable")">
+        <set-backend-service backend-id="aoai-gpt4o-stable" />
+        <set-variable name="canaryCohort" value="stable-gpt-4o" />
+      </when>
+      <otherwise>
+        <set-backend-service backend-id="backend-pool-primary" />
+        <set-variable name="canaryCohort" value="@(context.Variables.GetValueOrDefault<string>("selectedBackend", "stable-gpt-4o"))" />
+      </otherwise>
+    </choose>
+
+    <!-- 4. Tag trace headers for Foundry Evals Stable vs. Canary cohort comparison -->
+    <set-header name="X-Canary-Cohort-Resolved" exists-action="override">
+      <value>@((string)context.Variables["canaryCohort"])</value>
+    </set-header>
+  </inbound>
+
+  <backend>
+    <!-- Retry with circuit-breaker failover on HTTP 429 / 5xx -->
+    <retry condition="@(context.Response.StatusCode == 429 || context.Response.StatusCode >= 500)" count="2" interval="1">
+      <forward-request buffer-request-body="true" />
+    </retry>
+  </backend>
+
+  <outbound>
+    <base />
+    <set-header name="X-Canary-Cohort-Resolved" exists-action="override">
+      <value>@((string)context.Variables["canaryCohort"])</value>
+    </set-header>
+  </outbound>
+
+  <on-error>
+    <base />
+  </on-error>
+</policies>

@@ -1,0 +1,72 @@
+@inject EpisodicMemoryStore Memory
+
+<div class="panel">
+    <div class="panel-header">
+        <div>
+            <h2>Episodic Memory Store (Cosmos DB /user_id Partition)</h2>
+            <p class="muted">Scoped long-term episodes extracted by GPT-4o-mini with 90-day TTL and OS conflict resolution</p>
+        </div>
+        <div class="btn-group">
+            <button class="btn btn-secondary" type="button" @onclick="SimulateOsUpgrade">Simulate OS Upgrade (macOS 15.3)</button>
+            <button class="btn btn-ghost" type="button" @onclick="ResetDemo">Reset Demo Seed</button>
+            <button class="btn btn-danger" type="button" @onclick="PurgeMyMemory">Clear My Memory</button>
+        </div>
+    </div>
+
+    @if (Episodes.Count == 0)
+    {
+        <div class="empty-state">No episodes stored for partition <code>@UserId</code>.</div>
+    }
+    else
+    {
+        <div class="cards-grid">
+            @foreach (var ep in Episodes)
+            {
+                <div class="info-card">
+                    <div class="row-between">
+                        <strong>@ep.EpisodeId · @ep.Category</strong>
+                        <span class="badge @(ep.Status == "active" ? "badge-green" : "badge-muted")">@ep.Status</span>
+                    </div>
+                    <div class="small muted" style="margin:6px 0;">
+                        User: <code>@ep.UserId</code> · OS: <strong>@ep.DeviceOs</strong> · Cohort: @ep.ModelCohort
+                    </div>
+                    <div class="small" style="margin-bottom:8px;">@ep.Symptom</div>
+                    <div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px;">
+                        @foreach (var s in ep.StepsTried)
+                        {
+                            <span class="badge @(s.Outcome == "failed" ? "badge-red" : "badge-green")">@s.Action: @s.Outcome</span>
+                        }
+                    </div>
+                    <div class="small muted">KB: @(string.IsNullOrEmpty(ep.KbCited) ? "N/A" : ep.KbCited) · TTL: @ep.TtlDays days</div>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public string UserId { get; set; } = "entra-uid-sarah-8492";
+    [Parameter] public EventCallback<string> OnNotify { get; set; }
+    [Parameter] public EventCallback<string> OnOsChanged { get; set; }
+
+    private List<Episode> Episodes => Memory.ListForUser(UserId, includeSuperseded: true);
+
+    private async Task SimulateOsUpgrade()
+    {
+        var count = Memory.UpgradeUserOs(UserId, "macOS 15.3");
+        await OnOsChanged.InvokeAsync("macOS 15.3");
+        await OnNotify.InvokeAsync($"OS upgraded to macOS 15.3 ({count} old episodes superseded)");
+    }
+
+    private async Task ResetDemo()
+    {
+        Memory.ResetDemoData();
+        await OnNotify.InvokeAsync("Demo episodes restored");
+    }
+
+    private async Task PurgeMyMemory()
+    {
+        var deleted = Memory.PurgeUser(UserId);
+        await OnNotify.InvokeAsync($"Purged {deleted} episode(s) from /user_id partition");
+    }
+}

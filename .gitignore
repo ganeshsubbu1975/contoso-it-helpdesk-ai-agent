@@ -1,0 +1,16 @@
+# .NET build & IDE artifacts
+bin/
+obj/
+TestResults/
+*.user
+*.suo
+.vs/
+
+# Local runtime & environment
+.env
+.local/
+data/contoso_state.json
+
+# OS & Office lock files
+.DS_Store
+~$*.docx

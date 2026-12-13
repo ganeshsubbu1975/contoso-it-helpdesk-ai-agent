@@ -1,0 +1,211 @@
+@inject FoundryEvalsRunner EvalsRunner
+@inject EpisodicMemoryStore Memory
+
+<div class="panel">
+    <div class="panel-header">
+        <div>
+            <h2>Foundry Evals &amp; OpenTelemetry Cohorts</h2>
+            <p class="muted">15-case multi-session golden dataset evaluated by GPT-4o Judge + Custom Memory Utilization Eval</p>
+        </div>
+        <button class="btn btn-primary" type="button" disabled="@_running" @onclick="RunEvals">
+            @(_running ? "Running Foundry Evals..." : "Run Foundry Evals Suite")
+        </button>
+    </div>
+
+    @if (_summary?.AutoRollbackTriggered == true)
+    {
+        <div class="alert alert-warn">AUTO-ROLLBACK TRIGGERED: @_summary.RollbackMessage</div>
+    }
+
+    <div class="eval-top-grid">
+        @if (_summary is null)
+        {
+            <div class="scorecards-grid">
+                <div class="empty-state" style="grid-column: 1 / -1;">
+                    Click "Run Foundry Evals Suite" to benchmark Stable (GPT-4o) vs. Canary (GPT-4.1) and enforce release gates.
+                </div>
+            </div>
+        }
+        else
+        {
+            var s = _summary.Stable;
+            var c = _summary.Canary;
+            <div class="scorecards-grid">
+                <div class="scorecard">
+                    <div class="row-between">
+                        <span class="small muted">Groundedness (&gt;= 4.5)</span>
+                        <span class="badge @(c.AvgGroundedness >= 4.5 ? "badge-green" : "badge-red")">@(c.AvgGroundedness >= 4.5 ? "PASS" : "FAIL")</span>
+                    </div>
+                    <div style="margin-top:8px;font-size:13px;">
+                        <div>Stable: <strong>@s.AvgGroundedness / 5</strong></div>
+                        <div>Canary: <strong>@c.AvgGroundedness / 5</strong></div>
+                    </div>
+                </div>
+
+                <div class="scorecard">
+                    <div class="row-between">
+                        <span class="small muted">Task Adherence (&gt;= 4.4)</span>
+                        <span class="badge @(c.AvgTaskAdherence >= 4.4 ? "badge-green" : "badge-red")">@(c.AvgTaskAdherence >= 4.4 ? "PASS" : "FAIL")</span>
+                    </div>
+                    <div style="margin-top:8px;font-size:13px;">
+                        <div>Stable: <strong>@s.AvgTaskAdherence / 5</strong></div>
+                        <div>Canary: <strong>@c.AvgTaskAdherence / 5</strong></div>
+                    </div>
+                </div>
+
+                <div class="scorecard">
+                    <div class="row-between">
+                        <span class="small muted">Repeat-Failed-Fix (&lt;= 10%)</span>
+                        <span class="badge @(c.RepeatFailedFixRate <= 10.0 ? "badge-green" : "badge-red")">@(c.RepeatFailedFixRate <= 10.0 ? "PASS" : "FAIL")</span>
+                    </div>
+                    <div style="margin-top:8px;font-size:13px;">
+                        <div>Stable: <strong>@s.RepeatFailedFixRate%</strong></div>
+                        <div>Canary: <strong>@c.RepeatFailedFixRate%</strong></div>
+                    </div>
+                </div>
+
+                <div class="scorecard">
+                    <div class="row-between">
+                        <span class="small muted">Release Gate Status</span>
+                        <span class="badge @(c.GatePassed ? "badge-green" : "badge-red")">@(c.GatePassed ? "PASS" : "FAIL")</span>
+                    </div>
+                    <div style="margin-top:8px;font-size:13px;">
+                        <div>Stable: <strong>@(s.GatePassed ? "PASS" : "FAIL")</strong></div>
+                        <div>Canary: <strong>@(c.GatePassed ? "PASS" : "FAIL")</strong></div>
+                    </div>
+                </div>
+            </div>
+        }
+
+        <div class="chart-card">
+            <h3>Stable vs. Canary Cohort Comparison</h3>
+            @if (_summary is null)
+            {
+                <div class="muted small">Run evaluation suite to render comparison chart.</div>
+            }
+            else
+            {
+                var s = _summary.Stable;
+                var c = _summary.Canary;
+                var metrics = new[]
+                {
+                    ("Groundedness", s.AvgGroundedness, c.AvgGroundedness),
+                    ("Task Adherence", s.AvgTaskAdherence, c.AvgTaskAdherence),
+                    ("Safety (/ 20)", s.SafetyPassRate / 20.0, c.SafetyPassRate / 20.0),
+                    ("Mem Avoid (/ 20)", (100.0 - s.RepeatFailedFixRate) / 20.0, (100.0 - c.RepeatFailedFixRate) / 20.0)
+                };
+                <div class="svg-chart-wrap">
+                    <svg viewBox="0 0 440 220" xmlns="http://www.w3.org/2000/svg">
+                        <line x1="20" y1="175" x2="425" y2="175" stroke="#253452" stroke-width="1.5" />
+                        @for (int i = 0; i < metrics.Length; i++)
+                        {
+                            var m = metrics[i];
+                            var x0 = 30 + i * 100;
+                            var hs = (int)Math.Round(m.Item2 / 5.0 * 130);
+                            var hc = (int)Math.Round(m.Item3 / 5.0 * 130);
+                            <rect x="@x0" y="@(175 - hs)" width="30" height="@hs" rx="4" fill="#0078D4" />
+                            @((MarkupString)$"<text x=\"{x0 + 15}\" y=\"{175 - hs - 5}\" text-anchor=\"middle\" fill=\"#93a4c3\" font-size=\"10\">{m.Item2:0.0}</text>")
+                            <rect x="@(x0 + 36)" y="@(175 - hc)" width="30" height="@hc" rx="4" fill="#F0883E" />
+                            @((MarkupString)$"<text x=\"{x0 + 51}\" y=\"{175 - hc - 5}\" text-anchor=\"middle\" fill=\"#93a4c3\" font-size=\"10\">{m.Item3:0.0}</text>")
+                            @((MarkupString)$"<text x=\"{x0 + 33}\" y=\"191\" text-anchor=\"middle\" fill=\"#93a4c3\" font-size=\"10\">{m.Item1}</text>")
+                        }
+                        <rect x="25" y="10" width="12" height="12" rx="2" fill="#0078D4" />
+                        @((MarkupString)"<text x=\"42\" y=\"20\" fill=\"#93a4c3\" font-size=\"11\">Stable (GPT-4o)</text>")
+                        <rect x="160" y="10" width="12" height="12" rx="2" fill="#F0883E" />
+                        @((MarkupString)"<text x=\"177\" y=\"20\" fill=\"#93a4c3\" font-size=\"11\">Canary (GPT-4.1)</text>")
+                    </svg>
+                </div>
+            }
+        </div>
+    </div>
+
+    <h3 class="mt-16">Per-Case Evaluation Results</h3>
+    <div class="table-wrap">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Case</th><th>Cohort</th><th>Category</th><th>Groundedness</th><th>Task Adherence</th><th>Memory OK</th><th>Loops</th><th>Gate</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (_summary is null)
+                {
+                    <tr><td colspan="8" class="muted">No evaluation run executed yet.</td></tr>
+                }
+                else
+                {
+                    foreach (var r in _summary.Cases)
+                    {
+                        <tr>
+                            <td><code>@r.CaseId</code></td>
+                            <td>@r.Cohort</td>
+                            <td>@r.Category</td>
+                            <td>@r.Groundedness</td>
+                            <td>@r.TaskAdherence</td>
+                            <td>@(r.MemoryUtilized ? "Yes" : "No")</td>
+                            <td>@r.ReflectionLoops</td>
+                            <td><span class="badge @(r.Passed ? "badge-green" : "badge-red")">@(r.Passed ? "PASS" : "FAIL")</span></td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+
+    <h3 class="mt-16">Live OpenTelemetry Trace Stream</h3>
+    <div class="table-wrap">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Trace ID</th><th>Cohort</th><th>Model</th><th>KBs</th><th>Episodes</th><th>Loops</th><th>Latency</th><th>Grounded</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Traces.Count == 0)
+                {
+                    <tr><td colspan="8" class="muted">No OTel traces recorded yet. Send a chat message first.</td></tr>
+                }
+                else
+                {
+                    foreach (var t in Traces)
+                    {
+                        <tr>
+                            <td><code>@t.TraceId[..10]…</code></td>
+                            <td><span class="badge @(t.CanaryCohort.Contains("canary") ? "badge-amber" : "badge-blue")">@t.CanaryCohort</span></td>
+                            <td>@t.ModelDeployment</td>
+                            <td>@(t.KbIds.Count > 0 ? string.Join(", ", t.KbIds) : "—")</td>
+                            <td>@(t.RecalledEpisodeIds.Count > 0 ? string.Join(", ", t.RecalledEpisodeIds) : "—")</td>
+                            <td>@t.ReflectionLoops</td>
+                            <td>@t.LatencyMs ms</td>
+                            <td>@t.EvalGroundedness</td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@code {
+    [Parameter] public EventCallback<string> OnNotify { get; set; }
+    [Parameter] public EventCallback OnStateChanged { get; set; }
+
+    private EvalRunSummary? _summary;
+    private bool _running;
+    private List<TraceRecord> Traces => Memory.ListTraces(50);
+
+    private async Task RunEvals()
+    {
+        _running = true;
+        try
+        {
+            _summary = EvalsRunner.RunSuite();
+            await OnNotify.InvokeAsync($"Foundry Evals completed ({_summary.Cases.Count} cohort evaluations)");
+            await OnStateChanged.InvokeAsync();
+        }
+        finally
+        {
+            _running = false;
+        }
+    }
+}
