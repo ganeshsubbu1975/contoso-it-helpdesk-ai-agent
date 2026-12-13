@@ -24,7 +24,9 @@
                 APIM: @Config.StableWeight% GPT-4o / @Config.CanaryWeight% GPT-4.1
             </div>
             <div class="status-pill @(Options.SimulationMode ? "pill-blue" : "pill-teal")">
-                @(Options.SimulationMode ? ".NET 10 Blazor Simulator" : "Azure Live Mode")
+                @(Options.SimulationMode
+                    ? ".NET 10 Blazor Simulator"
+                    : (Options.Azure.IsFoundryDirectMode ? "Azure Foundry Live (eastus2)" : "Azure Live Mode"))
             </div>
             <button class="btn btn-ghost" type="button" @onclick="ToggleTheme">
                 @(_isDark ? "Light Theme" : "Dark Theme")
@@ -57,10 +59,10 @@
                 <ul class="stack-list">
                     <li><span>Runtime</span><strong>.NET 10 / C#</strong></li>
                     <li><span>Orchestrator</span><strong>Foundry Agent</strong></li>
-                    <li><span>Primary</span><strong>GPT-4o / GPT-4.1</strong></li>
-                    <li><span>Critique/Mem</span><strong>GPT-4o-mini</strong></li>
+                    <li><span>Primary</span><strong>@(Options.Azure.IsFoundryDirectMode && !Options.SimulationMode ? "GPT-4o (eastus2)" : "GPT-4o / GPT-4.1")</strong></li>
+                    <li><span>Critique/Mem</span><strong>@(Options.Azure.IsFoundryDirectMode && !Options.SimulationMode ? "GPT-4.1-mini" : "GPT-4o-mini")</strong></li>
                     <li><span>Vectors</span><strong>text-embed-3-lg</strong></li>
-                    <li><span>Gateway</span><strong>APIM AI Gateway</strong></li>
+                    <li><span>Guardrail</span><strong>@(Options.Azure.IsFoundryDirectMode && !Options.SimulationMode ? Options.Azure.FoundryGuardrailPolicy : "APIM + Self-Reflect")</strong></li>
                     <li><span>Eval Judge</span><strong>Foundry GPT-4o</strong></li>
                 </ul>
             </div>

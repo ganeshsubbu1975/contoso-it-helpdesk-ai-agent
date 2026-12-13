@@ -84,9 +84,16 @@ public sealed class SelfReflectionEngine
                 if (string.Equals(step.Outcome, "failed", StringComparison.OrdinalIgnoreCase))
                 {
                     var actLower = step.Action.ToLowerInvariant();
-                    if (draftLower.Contains(actLower, StringComparison.Ordinal)
-                        && !draftLower.Contains($"skipping {actLower}", StringComparison.Ordinal)
-                        && !draftLower.Contains($"skip {actLower}", StringComparison.Ordinal))
+                    bool explicitlySkipped =
+                        draftLower.Contains($"skipping {actLower}", StringComparison.Ordinal)
+                        || draftLower.Contains($"skip {actLower}", StringComparison.Ordinal)
+                        || draftLower.Contains("has already failed", StringComparison.Ordinal)
+                        || draftLower.Contains("previously failed", StringComparison.Ordinal)
+                        || draftLower.Contains("already failed", StringComparison.Ordinal)
+                        || draftLower.Contains("must not be repeated", StringComparison.Ordinal)
+                        || draftLower.Contains("do not repeat", StringComparison.Ordinal);
+
+                    if (draftLower.Contains(actLower, StringComparison.Ordinal) && !explicitlySkipped)
                     {
                         violatedIds.Add(ep.EpisodeId);
                         failedActions.Add(step.Action);

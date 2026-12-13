@@ -51,6 +51,17 @@ if (options.SimulationMode)
         sp.GetRequiredService<AiGatewayService>(),
         sp.GetRequiredService<SelfReflectionEngine>()));
 }
+else if (options.Azure.IsFoundryDirectMode)
+{
+    builder.Services.AddSingleton<IKnowledgeBase>(_ => new KnowledgeBaseIndex(runbooksPath));
+    builder.Services.AddSingleton<IEpisodicMemoryStore>(sp => new AzureFoundryEpisodicMemoryStore(
+        sp.GetRequiredService<AzureHostingOptions>(),
+        dbStatePath));
+    builder.Services.AddSingleton<ILlmInferenceClient>(sp => new AzureFoundryLlmInferenceClient(
+        sp.GetRequiredService<AzureHostingOptions>(),
+        sp.GetRequiredService<AiGatewayService>(),
+        sp.GetRequiredService<SelfReflectionEngine>()));
+}
 else
 {
     builder.Services.AddSingleton<IAzureTokenProvider>(_ => new ManagedIdentityTokenProvider());
@@ -112,7 +123,9 @@ app.MapGet("/api/v1/health", (
 {
     status = "ok",
     runtime = ".NET 10 / C# Blazor Server",
-    mode = opts.SimulationMode ? "simulation" : "azure-live",
+    mode = opts.SimulationMode
+        ? "simulation"
+        : (opts.Azure.IsFoundryDirectMode ? "azure-foundry-live" : "azure-live"),
     knowledge_base = kb.SourceName,
     memory_backend = mem.BackendName,
     llm_backend = llm.BackendName,

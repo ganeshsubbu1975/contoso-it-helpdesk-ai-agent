@@ -81,6 +81,13 @@ public sealed class AzureHostingTests
             CosmosEndpoint = "https://cosmos-contoso.documents.azure.com:443/"
         };
         Assert.Empty(valid.ValidateForLiveMode());
+
+        var foundryDirect = new AzureHostingOptions
+        {
+            FoundryProjectEndpoint = "https://ithelpdesk2026-eastus2.services.ai.azure.com/api/projects/contoso-it-helpdesk"
+        };
+        Assert.True(foundryDirect.IsFoundryDirectMode);
+        Assert.Empty(foundryDirect.ValidateForLiveMode());
     }
 
     [Fact]
