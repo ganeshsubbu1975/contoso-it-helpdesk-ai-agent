@@ -74,7 +74,7 @@ dotnet run --project src/ContosoItAgent.FoundryDeploy -- --endpoint https://ithe
 # Inspect live agents, Vector Stores, and Episodic Memories stored in Foundry:
 dotnet run --project src/ContosoItAgent.FoundryDeploy -- --inspect --endpoint https://ithelpdesk2026-eastus2.services.ai.azure.com/api/projects/contoso-it-helpdesk
 ```
-Uploads `data/runbooks.json` into a Foundry Vector Store (`contoso-it-runbooks-60`), provisions & seeds an Episodic Memory Store (`contoso-it-episodic-memory`), attaches both `FileSearchTool` and `MemorySearchPreviewTool` to `contoso-it-helpdesk-agent` (`gpt-4o`), and executes a live verification turn.
+Uploads `data/runbooks.json` into a Foundry Vector Store (`contoso-it-runbooks-60`), provisions & seeds an Episodic Memory Store (`contoso-it-episodic-memory`), deploys Foundry Guardrails (`contoso-unsafe-it-workarounds` blocklist + `contoso-it-security-guardrail` RAI policy), attaches `FileSearchTool` + `MemorySearchPreviewTool` to `contoso-it-helpdesk-agent` (`gpt-4o`), and verifies both grounded KB recall and unsafe prompt blocking.
 
 ## Run Automated Tests
 

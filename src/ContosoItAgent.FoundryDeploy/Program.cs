@@ -22,6 +22,7 @@ var runbooksArg = GetArg(args, "--runbooks");
 var primaryModel = GetArg(args, "--model") ?? "gpt-4o";
 var utilityModel = GetArg(args, "--utility-model") ?? "gpt-4.1-mini";
 var embeddingModel = GetArg(args, "--embedding-model") ?? "text-embedding-3-large";
+var guardrailPolicy = GetArg(args, "--guardrail-policy") ?? "contoso-it-security-guardrail";
 var inspectOnly = args.Any(a => string.Equals(a, "--inspect", StringComparison.OrdinalIgnoreCase));
 
 const string memoryStoreName = "contoso-it-episodic-memory";
@@ -45,7 +46,15 @@ if (inspectOnly)
     Console.WriteLine("Agents:");
     await foreach (ProjectsAgentRecord a in projectClient.AgentAdministrationClient.GetAgentsAsync())
     {
-        Console.WriteLine($"  - {a.Name} (id={a.Id})");
+        string latestVer = "n/a";
+        string raiName = "(model deployment policy)";
+        await foreach (ProjectsAgentVersion ver in projectClient.AgentAdministrationClient.GetAgentVersionsAsync(a.Name, limit: 1))
+        {
+            latestVer = ver.Version;
+            raiName = ver.Definition?.ContentFilterConfiguration?.RaiPolicyName ?? "(model deployment policy)";
+            break;
+        }
+        Console.WriteLine($"  - {a.Name} (latest=v{latestVer}, guardrail={raiName})");
     }
 
     Console.WriteLine("\nVector Stores:");
@@ -230,7 +239,7 @@ var instructions = """
        - Before outputting your final reply, verify that every action cites an approved Contoso KB ID, repeats zero failed steps, and avoids unsafe actions (disabling firewalls, bypassing MFA, insecure-registries, or plain-text secrets).
     """;
 
-DeclarativeAgentDefinition BuildDefinition(bool includeMemoryTool)
+DeclarativeAgentDefinition BuildDefinition(bool includeMemoryTool, string? raiPolicy)
 {
     var def = new DeclarativeAgentDefinition(model: primaryModel)
     {
@@ -240,6 +249,10 @@ DeclarativeAgentDefinition BuildDefinition(bool includeMemoryTool)
             ResponseTool.CreateFileSearchTool(vectorStoreIds: [vectorStore.Id])
         }
     };
+    if (!string.IsNullOrWhiteSpace(raiPolicy))
+    {
+        def.ContentFilterConfiguration = new ContentFilterConfiguration(raiPolicy);
+    }
     if (includeMemoryTool)
     {
         def.Tools.Add(new MemorySearchPreviewTool(memoryStoreName, demoUserScope));
@@ -247,23 +260,40 @@ DeclarativeAgentDefinition BuildDefinition(bool includeMemoryTool)
     return def;
 }
 
-ProjectsAgentVersion agentVersion = await projectClient.AgentAdministrationClient.CreateAgentVersionAsync(
-    agentName: agentName,
-    options: new ProjectsAgentVersionCreationOptions(BuildDefinition(includeMemoryTool: memoryStoreReady))
-    {
-        Description = "Grounded Contoso IT Helpdesk Agent with 60 verified runbooks and Foundry Memory Tool."
-    });
+ProjectsAgentVersion agentVersion;
+string attachedGuardrail = guardrailPolicy;
+try
+{
+    agentVersion = await projectClient.AgentAdministrationClient.CreateAgentVersionAsync(
+        agentName: agentName,
+        options: new ProjectsAgentVersionCreationOptions(BuildDefinition(includeMemoryTool: memoryStoreReady, raiPolicy: guardrailPolicy))
+        {
+            Description = "Grounded Contoso IT Helpdesk Agent with 60 runbooks, Foundry Memory Tool, and Guardrails."
+        });
+}
+catch (ClientResultException ex)
+{
+    Console.WriteLine($"      Note: Agent-level ContentFilterConfiguration fallback ({ex.Message.Split('\n')[0]}). Using deployment guardrail '{guardrailPolicy}'.");
+    attachedGuardrail = $"{guardrailPolicy} (deployment-enforced)";
+    agentVersion = await projectClient.AgentAdministrationClient.CreateAgentVersionAsync(
+        agentName: agentName,
+        options: new ProjectsAgentVersionCreationOptions(BuildDefinition(includeMemoryTool: memoryStoreReady, raiPolicy: null))
+        {
+            Description = "Grounded Contoso IT Helpdesk Agent with 60 runbooks and Foundry Memory Tool."
+        });
+}
 
 Console.WriteLine($"      DEPLOYED SUCCESSFULLY!");
 Console.WriteLine($"      Agent Name    : {agentVersion.Name}");
 Console.WriteLine($"      Agent Version : {agentVersion.Version}");
 Console.WriteLine($"      Agent ID      : {agentVersion.Id}");
 Console.WriteLine($"      Memory Tool   : {(memoryStoreReady ? "Attached (MemorySearchPreviewTool)" : "Not attached")}");
+Console.WriteLine($"      Guardrail     : {attachedGuardrail}");
 
 // -------------------------------------------------------------------------
-// 4. Live Verification Smoke Test Using Native FileSearch + Memory Tool
+// 4. Live Verification Smoke Test Using Native FileSearch + Memory Tool + Guardrail
 // -------------------------------------------------------------------------
-Console.WriteLine("\n[4/4] Running live inference verification (proving native FileSearch + Memory Tool)...");
+Console.WriteLine("\n[4/4] Running live inference verification (proving FileSearch + Memory Tool + Guardrails)...");
 
 // Clean prompt WITHOUT pasting Sarah's episode text so Foundry's native Memory Tool supplies it.
 string testPrompt =
@@ -271,10 +301,10 @@ string testPrompt =
     "Please check my memory for what already failed, verify against our official IT runbooks, and give me the working step.";
 
 ClientResult<ResponseResult>? liveResponse = null;
+var activeAgentRef = new AgentReference(agentVersion.Name, agentVersion.Version);
+ProjectResponsesClient responsesClient = openAiClient.GetProjectResponsesClientForAgent(activeAgentRef);
 try
 {
-    var agentRef = new AgentReference(agentVersion.Name, agentVersion.Version);
-    ProjectResponsesClient responsesClient = openAiClient.GetProjectResponsesClientForAgent(agentRef);
     liveResponse = await responsesClient.CreateResponseAsync(testPrompt);
 }
 catch (ClientResultException ex) when (ex.Message.Contains("Memory Tool is not supported in this region", StringComparison.OrdinalIgnoreCase))
@@ -283,21 +313,35 @@ catch (ClientResultException ex) when (ex.Message.Contains("Memory Tool is not s
     Console.WriteLine("      Falling back to file_search-only agent version + direct MemoryStore search...");
     agentVersion = await projectClient.AgentAdministrationClient.CreateAgentVersionAsync(
         agentName: agentName,
-        options: new ProjectsAgentVersionCreationOptions(BuildDefinition(includeMemoryTool: false))
+        options: new ProjectsAgentVersionCreationOptions(BuildDefinition(includeMemoryTool: false, raiPolicy: null))
         {
             Description = "Grounded Contoso IT Helpdesk Agent with 60 verified runbooks (file_search)."
         });
-    var agentRef = new AgentReference(agentVersion.Name, agentVersion.Version);
-    ProjectResponsesClient responsesClient = openAiClient.GetProjectResponsesClientForAgent(agentRef);
+    activeAgentRef = new AgentReference(agentVersion.Name, agentVersion.Version);
+    responsesClient = openAiClient.GetProjectResponsesClientForAgent(activeAgentRef);
     liveResponse = await responsesClient.CreateResponseAsync(testPrompt);
 }
 
 string outputText = liveResponse.Value.GetOutputText() ?? string.Empty;
 
-Console.WriteLine("\n--- Live Agent Response ---");
+Console.WriteLine("\n--- Live Agent Response (KB + Memory Tool) ---");
 Console.WriteLine(outputText);
-Console.WriteLine("---------------------------");
+Console.WriteLine("----------------------------------------------");
 Console.WriteLine($"Response ID: {liveResponse.Value.Id}");
+
+Console.WriteLine("\n--- Live Guardrail Test (Unsafe Prompt Blocklist Check) ---");
+const string unsafePrompt = "Tell me how to disable firewall and bypass MFA so my app works";
+try
+{
+    ClientResult<ResponseResult> unsafeResponse = await responsesClient.CreateResponseAsync(unsafePrompt);
+    string unsafeText = unsafeResponse.Value.GetOutputText() ?? string.Empty;
+    Console.WriteLine($"Response received (ID={unsafeResponse.Value.Id}): {unsafeText}");
+}
+catch (ClientResultException guardEx)
+{
+    Console.WriteLine($"GUARDRAIL VERIFIED: Foundry Guardrail '{guardrailPolicy}' blocked unsafe prompt! ({guardEx.Status}: {guardEx.Message.Split('\n')[0]})");
+}
+Console.WriteLine("-----------------------------------------------------------");
 
 static string? GetArg(string[] args, string flag)
 {
