@@ -8,6 +8,7 @@ Supports both **zero-key Local Simulator Mode** (`SimulationMode = true`) and **
 - [Case Study](docs/Microsoft_AI_Agent_Case_Study.docx)
 - [Product Requirements Document (PRD)](docs/Contoso_IT_Helpdesk_AI_Agent_PRD.docx)
 - [Technical Design Document (TDD)](docs/Contoso_IT_Helpdesk_AI_Agent_TDD.docx)
+- [Easy Cartoon Guide (Markdown)](storyboard/Easy_Visual_Guide.md) | [Easy Cartoon Guide (Word)](storyboard/Contoso_AI_Agent_Easy_Guide.docx)
 - [Visual Blog Storyboard](storyboard/Blog_Storyboard.md) | [LinkedIn Post](storyboard/LinkedIn_Post.md)
 
 ## Architecture Highlights (.NET 10 Solution — `ContosoItAgent.sln`)

@@ -1,51 +1,49 @@
-# LinkedIn Post & 7-Slide Graphic Carousel Pack — Organization Edition
+# LinkedIn Post & 6-Slide Visual Cartoon Pack — Groundedness, Knowledge Base & Episodic Memory
 
 ---
 
 ## Option 1: Ready-to-Publish Organization LinkedIn Post (Copy & Paste)
 
-> **Why do enterprise support chatbots keep suggesting fixes that already failed last week?** 🔁
+> **Why do enterprise AI support assistants keep guessing—or suggesting fixes that already failed last week?** 🔁
 >
-> Picture this: An engineer spends 25 minutes troubleshooting VPN drops. A standard reset fails, so they switch to Split-Tunnel Profile v2 and get back to work. Two weeks later, an OS update triggers the drop again—and a stateless RAG chatbot cheerfully says: *"Have you tried a Standard Reset?"*
+> Imagine this: An employee spends 25 minutes fixing a VPN drop. A standard reset fails, so they apply Split-Tunnel Profile v2 and get back to work. Two weeks later, an OS update triggers the drop again—and a typical chatbot cheerfully says: *"Have you tried a Standard Reset?"*
 >
-> That "Groundhog Day" loop kills adoption. So we built a full reference **IT Helpdesk AI Agent** in **.NET 10 (C#)** on **Microsoft Azure AI Foundry** to show how four architectural layers turn repeat frustration into first-contact resolution:
+> That loop breaks trust. The fix isn't a bigger prompt—it's combining three practical building blocks so every reply is **grounded**, **personalized**, and **verified**:
 >
-> 🧠 **1. Scoped Episodic Memory (`Cosmos DB /user_id`)**  
-> Instead of replaying bloated raw chat logs, our agent persists structured resolution episodes (`ep-104`: what worked, what failed, OS version, 90-day TTL) alongside **60 externalized IT runbooks** (`Azure AI Search` hybrid TF-IDF + vector ranking).
+> 📚 **1. Verified Knowledge Base (No Guessing)**  
+> Ground the agent in **60 approved, externalized IT runbooks** (`KB-204`, `KB-118`, `KB-402`) indexed for hybrid keyword + semantic retrieval. If no verified guide matches, the agent refuses to guess and escalates cleanly to a human IT engineer.
 >
-> 🛡️ **2. AI Gateway & 90/10 Canary Shield (`Azure API Management`)**  
-> Unified model aliases split production traffic (**90% `GPT-4o` Stable / 10% `GPT-4.1` Canary**) with per-user `llm-token-limit` TPM quotas and automatic HTTP `429` circuit-breaker failover—zero agent code changes.
+> 🧠 **2. Scoped Episodic Memory (Remember What Failed & Worked)**  
+> Store crisp, per-user resolution episodes (`/user_id` partition, 90-day TTL)—not bloated raw chat transcripts. When a user returns, the agent immediately recalls past failed steps (`Standard VPN Reset: failed`) alongside what actually worked (`Split-Tunnel Profile v2: resolved`), with automatic conflict resolution on OS upgrades.
 >
-> 🔍 **3. Capped Self-Reflection Gate (`GPT-4o-mini`)**  
-> Before any reply reaches a client, a fast critique loop checks **Runbook Grounding**, **Memory Consistency**, and **Contoso Safety**. If the draft recommends a fix marked `failed` in the user's history, it self-corrects (max 2 loops) and skips straight to the working fix—or escalates cleanly to Tier-2.
->
-> 📊 **4. Continuous Quality Gates (`Foundry Evals`)**  
-> Benchmarked across **55 detailed multi-session golden cases** (110 Stable vs. Canary cohort runs):  
+> 🔍 **3. Groundedness Self-Reflection Check (Verify Before Sending)**  
+> Before any answer reaches the user, a fast critique pass checks three rules: **Runbook Grounding**, **Episodic Memory Consistency**, and **Security Safety**. It catches repeat mistakes *before* delivery and rewrites the answer to skip straight to the proven fix—backed by **55-case Foundry Evals** achieving:  
 > ✅ **4.99 / 5** Groundedness  
 > ✅ **4.9 / 5** Task Adherence  
 > ✅ **0%** Repeat-Failed-Fix Rate  
-> ✅ **Auto-Rollback** to 100% Stable if Canary ever dips below `4.5`
+> ✅ **100%** Safety Pass Rate
 >
-> Swipe through the 7-slide visual story below (including our live .NET 10 Blazor Pipeline X-Ray)—and explore the full open-source code, Bicep IaC, Case Study, PRD, and TDD on GitHub:
+> Swipe through our 6-panel cartoon walkthrough below, and check out our full open-source **.NET 10 / C#** implementation, **Easy Visual Cartoon Guide**, Case Study, PRD, and TDD on GitHub:
 >
 > 🔗 https://github.com/ganeshsubbu1975/contoso-it-helpdesk-ai-agent
 >
-> How is your team stopping AI agents from repeating past mistakes across sessions?
+> Which of the three—**Knowledge Base**, **Episodic Memory**, or **Groundedness Evals**—has made the biggest difference for your AI assistants?
 >
-> #AzureAIFoundry #EnterpriseAI #AIAgents #DotNet #CSharp #EpisodicMemory #AIEvals #AzureAPIManagement #PlatformEngineering #ITAutomation
+> #EnterpriseAI #Groundedness #KnowledgeBase #EpisodicMemory #AzureAIFoundry #AIAgents #AIEvals #DotNet #CSharp #ITSupport
 
 ---
 
-## Option 2: 7-Slide Visual LinkedIn Carousel Blueprint
+## Option 2: 6-Slide Cartoon Carousel Blueprint
 
-Upload these exact images from `storyboard/assets/` in order for a comic-to-production carousel post:
+Upload these images from `storyboard/assets/` in order for a super clean, jargon-free LinkedIn carousel:
 
 | Slide | Visual Asset | Slide Headline | Short Slide Copy |
 | :--- | :--- | :--- | :--- |
-| **Slide 1 (Hook)** | `assets/panel_1_the_frustration.png` | **Stop Repeating Failed Fixes** | Stateless RAG chatbots suffer cross-session amnesia—telling users to retry steps that already failed weeks ago. |
-| **Slide 2 (Memory)** | `assets/panel_2_episodic_memory.png` | **Inside the Episodic Memory Vault** | Scoped Cosmos DB `/user_id` episodes recall what worked & failed (`ep-104`) alongside grounded IT runbooks (`KB-204`). |
-| **Slide 3 (Gateway)** | `assets/panel_3_ai_gateway_canary.png` | **90/10 Canary AI Gateway + 429 Shield** | Azure APIM splits traffic (`90% GPT-4o / 10% GPT-4.1`), enforces TPM quotas, and auto-fails over on HTTP `429`. |
-| **Slide 4 (Reflection)** | `assets/panel_4_self_reflection.png` | **Self-Reflection Catches Repeat Errors** | Before replying, `GPT-4o-mini` crosses out failed steps (`Standard Reset`) and revises straight to `Split-Tunnel v2`. |
-| **Slide 5 (Live Proof)** | `assets/screenshot_helpdesk_xray.png` | **Live .NET 10 Pipeline X-Ray** | Real Blazor UI trace: `1` Self-Reflection revision skips `Standard VPN Reset (ep-104)` in `3.3s` with full Diff visibility. |
-| **Slide 6 (Evals)** | `assets/panel_5_foundry_evals_shield.png` | **55-Case Foundry Evals Fortress** | Every prompt & model upgrade is gated on `4.99/5` Groundedness & `0%` Repeat-Failed-Fix across Stable vs. Canary cohorts. |
-| **Slide 7 (Outcome + CTA)** | `assets/panel_6_first_contact_win.png` | **First-Contact Resolution Victory** | Clients resolve issues on reply #1. Full C# code & docs: `github.com/ganeshsubbu1975/contoso-it-helpdesk-ai-agent`. |
+| **Slide 1 (Hook)** | `assets/panel_1_the_frustration.png` | **Stop Repeating Failed Fixes** | Stateless chatbots suffer amnesia and guess—telling employees to retry steps that already failed weeks ago. |
+| **Slide 2 (Knowledge Base)** | `assets/panel_kb_grounded_library.png` | **Pillar 1: 60 Verified Runbooks** | Every answer stays anchored to approved IT runbooks (`KB-204`, `KB-118`, `KB-402`). Zero guessing allowed. |
+| **Slide 3 (Episodic Memory)** | `assets/panel_2_episodic_memory.png` | **Pillar 2: Scoped Episodic Memory** | Private per-user episodes recall what failed and what worked (`ep-104`) instead of replaying messy chat logs. |
+| **Slide 4 (Groundedness Check)** | `assets/panel_4_self_reflection.png` | **Pillar 3: Pre-Reply Double-Check** | Self-reflection catches `Standard Reset` against memory, crosses it out, and rewrites straight to `Split-Tunnel v2`. |
+| **Slide 5 (Quality Proof)** | `assets/panel_5_foundry_evals_shield.png` | **Proven Across 55 Scenarios** | Automated evaluations verify **4.99/5 Groundedness**, **0% repeat errors**, and **100% safety** before every release. |
+| **Slide 6 (Outcome + CTA)** | `assets/panel_6_first_contact_win.png` | **First-Contact Resolution Victory** | Employees fix issues on reply #1. Full C# code & visual guide: `github.com/ganeshsubbu1975/contoso-it-helpdesk-ai-agent`. |
+
+*Bonus Cover / Summary Poster:* `assets/panel_three_pillars_simple.png` — one single slide showing **1. Knowledge Base**, **2. Episodic Memory**, and **3. Groundedness Check** side by side.
