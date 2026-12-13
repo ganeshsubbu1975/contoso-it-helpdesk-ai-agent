@@ -62,6 +62,13 @@ azd auth login
 azd up
 ```
 
+### Option 3: Deploy Declarative Agent & 60 Runbooks directly to an Azure AI Foundry Project (C#)
+```bash
+az login
+dotnet run --project src/ContosoItAgent.FoundryDeploy -- --endpoint https://<your-resource>.services.ai.azure.com/api/projects/<your-project>
+```
+Uploads `data/runbooks.json` into a Foundry Vector Store (`contoso-it-runbooks-60`), provisions an Episodic Memory Store (`contoso-it-episodic-memory`), deploys `contoso-it-helpdesk-agent` (`gpt-4o`), and executes a live verification turn.
+
 ## Run Automated Tests
 
 ```bash
