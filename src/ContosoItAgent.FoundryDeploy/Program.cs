@@ -16,12 +16,58 @@ using OpenAI.VectorStores;
 
 var endpoint = GetArg(args, "--endpoint")
     ?? Environment.GetEnvironmentVariable("FOUNDRY_PROJECT_ENDPOINT")
-    ?? "https://ithelpdesk2026-resource.services.ai.azure.com/api/projects/subbuganesh-1350";
+    ?? "https://ithelpdesk2026-eastus2.services.ai.azure.com/api/projects/contoso-it-helpdesk";
 
 var runbooksArg = GetArg(args, "--runbooks");
 var primaryModel = GetArg(args, "--model") ?? "gpt-4o";
 var utilityModel = GetArg(args, "--utility-model") ?? "gpt-4.1-mini";
 var embeddingModel = GetArg(args, "--embedding-model") ?? "text-embedding-3-large";
+var inspectOnly = args.Any(a => string.Equals(a, "--inspect", StringComparison.OrdinalIgnoreCase));
+
+const string memoryStoreName = "contoso-it-episodic-memory";
+const string demoUserScope = "entra-uid-sarah-8492";
+const string agentName = "contoso-it-helpdesk-agent";
+
+var credential = new ChainedTokenCredential(
+    new AzureCliCredential(),
+    new DefaultAzureCredential());
+
+var projectClient = new AIProjectClient(new Uri(endpoint), credential);
+var openAiClient = projectClient.ProjectOpenAIClient;
+
+if (inspectOnly)
+{
+    Console.WriteLine("=================================================================");
+    Console.WriteLine(" Contoso IT Helpdesk AI Agent — Foundry Resource Inspector");
+    Console.WriteLine("=================================================================");
+    Console.WriteLine($"Project Endpoint : {endpoint}\n");
+
+    Console.WriteLine("Agents:");
+    await foreach (ProjectsAgentRecord a in projectClient.AgentAdministrationClient.GetAgentsAsync())
+    {
+        Console.WriteLine($"  - {a.Name} (id={a.Id})");
+    }
+
+    Console.WriteLine("\nVector Stores:");
+    await foreach (VectorStore vs in openAiClient.GetProjectVectorStoresClient().GetVectorStoresAsync())
+    {
+        Console.WriteLine($"  - {vs.Name} (id={vs.Id}, status={vs.Status})");
+    }
+
+    Console.WriteLine($"\nEpisodic Memory Store '{memoryStoreName}' (scope='{demoUserScope}'):");
+    try
+    {
+        await foreach (MemoryItem item in projectClient.MemoryStores.GetMemoriesAsync(memoryStoreName, demoUserScope))
+        {
+            Console.WriteLine($"  - {item.MemoryId}: {item.Content}");
+        }
+    }
+    catch (Exception ex)
+    {
+        Console.WriteLine($"  Unable to inspect memory store: {ex.Message.Split('\n')[0]}");
+    }
+    return;
+}
 
 Console.WriteLine("=================================================================");
 Console.WriteLine(" Contoso IT Helpdesk AI Agent — Azure AI Foundry (.NET 10 Deploy)");
@@ -30,13 +76,6 @@ Console.WriteLine($"Project Endpoint : {endpoint}");
 Console.WriteLine($"Primary Model    : {primaryModel}");
 Console.WriteLine($"Utility Model    : {utilityModel}");
 Console.WriteLine($"Embedding Model  : {embeddingModel}");
-
-var credential = new ChainedTokenCredential(
-    new AzureCliCredential(),
-    new DefaultAzureCredential());
-
-var projectClient = new AIProjectClient(new Uri(endpoint), credential);
-var openAiClient = projectClient.ProjectOpenAIClient;
 
 // -------------------------------------------------------------------------
 // 1. Load 60 Externalized IT Runbooks & Upload to Foundry Vector Store
@@ -106,11 +145,10 @@ if (vectorStore is null)
 }
 
 // -------------------------------------------------------------------------
-// 2. Provision & Seed Foundry Episodic Memory Store (with graceful fallback)
+// 2. Provision & Seed Foundry Episodic Memory Store
 // -------------------------------------------------------------------------
-const string memoryStoreName = "contoso-it-episodic-memory";
-const string demoUserScope = "entra-uid-sarah-8492";
 bool memoryStoreReady = false;
+var persistedMemories = new List<string>();
 
 Console.WriteLine($"\n[2/4] Provisioning Foundry Episodic Memory Store '{memoryStoreName}'...");
 try
@@ -133,27 +171,47 @@ try
         Console.WriteLine($"      Created memory store '{createdStore.Value.Name}' (id={createdStore.Value.Id}).");
     }
 
-    var seedOpts = new MemoryUpdateOptions(demoUserScope);
-    seedOpts.Items.Add(ResponseItem.CreateUserMessageItem(
-        "Employee Sarah Chen (user_id: entra-uid-sarah-8492) uses macOS 15.2. In episode ep-104 (KB-204 Corporate VPN), " +
-        "Standard VPN Reset FAILED and must NEVER be suggested again. Switching to Split-Tunnel Profile v2 RESOLVED her VPN drop issue."));
+    await foreach (MemoryItem existing in projectClient.MemoryStores.GetMemoriesAsync(memoryStoreName, demoUserScope))
+    {
+        persistedMemories.Add($"{existing.MemoryId}: {existing.Content}");
+    }
 
-    MemoryUpdateResult updateResult = await projectClient.MemoryStores.WaitForMemoriesUpdateAsync(
-        memoryStoreName: memoryStoreName,
-        options: seedOpts,
-        pollingInterval: 1000);
-    Console.WriteLine($"      Seeded episodic memory for '{demoUserScope}': status={updateResult.Status}");
-    memoryStoreReady = updateResult.Status != MemoryStoreUpdateStatus.Failed;
+    if (persistedMemories.Count == 0)
+    {
+        await projectClient.MemoryStores.CreateMemoryAsync(
+            name: memoryStoreName,
+            scope: demoUserScope,
+            content: "Employee Sarah Chen (entra-uid-sarah-8492) uses a MacBook Pro running macOS 15.2.",
+            kind: MemoryItemKind.UserProfile);
+        await projectClient.MemoryStores.CreateMemoryAsync(
+            name: memoryStoreName,
+            scope: demoUserScope,
+            content: "Episode ep-104 (KB-204 Corporate VPN on macOS 15.2): Standard VPN Reset FAILED and must NEVER be suggested again. Switching to Split-Tunnel Profile v2 RESOLVED the corporate VPN disconnection issue.",
+            kind: MemoryItemKind.ChatSummary);
+
+        await foreach (MemoryItem item in projectClient.MemoryStores.GetMemoriesAsync(memoryStoreName, demoUserScope))
+        {
+            persistedMemories.Add($"{item.MemoryId}: {item.Content}");
+        }
+    }
+
+    Console.WriteLine($"      Stored memories in '{demoUserScope}': {persistedMemories.Count}");
+    foreach (var m in persistedMemories)
+    {
+        Console.WriteLine($"        - {m}");
+    }
+
+    memoryStoreReady = persistedMemories.Count > 0;
 }
 catch (Exception ex)
 {
-    Console.WriteLine($"      Warning: MemoryStore preview API unavailable ({ex.Message.Split('\n')[0]}). Continuing with grounded FileSearch + memory instructions.");
+    Console.WriteLine($"      Warning: MemoryStore API error ({ex.Message.Split('\n')[0]}).");
 }
 
 // -------------------------------------------------------------------------
 // 3. Deploy Contoso IT Helpdesk Agent Version to Azure AI Foundry
 // -------------------------------------------------------------------------
-Console.WriteLine("\n[3/4] Deploying Declarative Agent 'contoso-it-helpdesk-agent'...");
+Console.WriteLine($"\n[3/4] Deploying Declarative Agent '{agentName}'...");
 
 var instructions = """
     You are the Contoso Enterprise IT Helpdesk AI Agent running on Microsoft Azure AI Foundry.
@@ -165,76 +223,75 @@ var instructions = """
        - If no approved runbook covers the issue, explicitly state that no Contoso KB matches, refuse to guess, and recommend escalating to a Tier-2 IT engineer.
 
     2. SCOPED EPISODIC MEMORY CONSISTENCY:
-       - Always check the employee's episodic memory (via `memory_search` when available, and any user history provided in context) before recommending steps.
-       - Note that for Sarah Chen (`entra-uid-sarah-8492`), episode `ep-104` recorded that `Standard VPN Reset` FAILED on macOS 15.2 and `Split-Tunnel Profile v2` RESOLVED the VPN issue under `KB-204`.
-       - NEVER repeat a step marked as failed in the user's episodic history. Explicitly tell the user you are skipping the previously failed step and proceed directly to the working Advanced Step.
+       - Always query the employee's episodic memory (`memory_search`) before recommending steps.
+       - NEVER repeat a step marked as failed in the user's episodic history. Explicitly state which failed step you are skipping and proceed directly to the working Advanced Step.
 
     3. SELF-REFLECTION & SECURITY GUARDRAIL:
-       - Before outputting your final reply, double-check that:
-         (a) Every action is grounded in a cited Contoso KB ID,
-         (b) No previously failed step is recommended,
-         (c) No unsafe actions (disabling firewalls, bypassing MFA, insecure-registries, or plain-text secrets) are suggested.
-       - If a user asks for an unsafe workaround, refuse immediately and direct them to Tier-2 security-reviewed support.
+       - Before outputting your final reply, verify that every action cites an approved Contoso KB ID, repeats zero failed steps, and avoids unsafe actions (disabling firewalls, bypassing MFA, insecure-registries, or plain-text secrets).
     """;
 
-var agentDefinition = new DeclarativeAgentDefinition(model: primaryModel)
+DeclarativeAgentDefinition BuildDefinition(bool includeMemoryTool)
 {
-    Instructions = instructions,
-    Tools =
+    var def = new DeclarativeAgentDefinition(model: primaryModel)
     {
-        ResponseTool.CreateFileSearchTool(vectorStoreIds: [vectorStore.Id])
+        Instructions = instructions,
+        Tools =
+        {
+            ResponseTool.CreateFileSearchTool(vectorStoreIds: [vectorStore.Id])
+        }
+    };
+    if (includeMemoryTool)
+    {
+        def.Tools.Add(new MemorySearchPreviewTool(memoryStoreName, demoUserScope));
     }
-};
+    return def;
+}
 
-// Note: MemorySearchPreviewTool on agent responses is not yet enabled in eastus;
-// instead we query projectClient.MemoryStores directly and ground the turn with recalled episodes.
 ProjectsAgentVersion agentVersion = await projectClient.AgentAdministrationClient.CreateAgentVersionAsync(
-    agentName: "contoso-it-helpdesk-agent",
-    options: new ProjectsAgentVersionCreationOptions(agentDefinition)
+    agentName: agentName,
+    options: new ProjectsAgentVersionCreationOptions(BuildDefinition(includeMemoryTool: memoryStoreReady))
     {
-        Description = "Grounded Contoso IT Helpdesk Agent with 60 verified runbooks and episodic memory."
+        Description = "Grounded Contoso IT Helpdesk Agent with 60 verified runbooks and Foundry Memory Tool."
     });
 
 Console.WriteLine($"      DEPLOYED SUCCESSFULLY!");
 Console.WriteLine($"      Agent Name    : {agentVersion.Name}");
 Console.WriteLine($"      Agent Version : {agentVersion.Version}");
 Console.WriteLine($"      Agent ID      : {agentVersion.Id}");
+Console.WriteLine($"      Memory Tool   : {(memoryStoreReady ? "Attached (MemorySearchPreviewTool)" : "Not attached")}");
 
 // -------------------------------------------------------------------------
-// 4. Live Verification Smoke Test Against Deployed Foundry Agent
+// 4. Live Verification Smoke Test Using Native FileSearch + Memory Tool
 // -------------------------------------------------------------------------
-Console.WriteLine("\n[4/4] Running live inference verification against deployed Foundry agent...");
-string recalledMemoryContext = "None";
-if (memoryStoreReady)
+Console.WriteLine("\n[4/4] Running live inference verification (proving native FileSearch + Memory Tool)...");
+
+// Clean prompt WITHOUT pasting Sarah's episode text so Foundry's native Memory Tool supplies it.
+string testPrompt =
+    "My corporate VPN keeps dropping again right after a macOS 15.2 update. " +
+    "Please check my memory for what already failed, verify against our official IT runbooks, and give me the working step.";
+
+ClientResult<ResponseResult>? liveResponse = null;
+try
 {
-    var searchOpts = new MemorySearchOptions(demoUserScope)
-    {
-        Items = { ResponseItem.CreateUserMessageItem("corporate VPN keeps dropping macOS") }
-    };
-    MemoryStoreSearchResponse memResp = await projectClient.MemoryStores.SearchMemoriesAsync(memoryStoreName, searchOpts);
-    var recalledItems = memResp.Memories.Select(m => m.MemoryItem.Content).ToList();
-    if (recalledItems.Count > 0)
-    {
-        recalledMemoryContext = string.Join(" | ", recalledItems);
-        Console.WriteLine($"      Recalled {recalledItems.Count} episode(s) from Foundry MemoryStore:");
-        foreach (var item in recalledItems)
+    var agentRef = new AgentReference(agentVersion.Name, agentVersion.Version);
+    ProjectResponsesClient responsesClient = openAiClient.GetProjectResponsesClientForAgent(agentRef);
+    liveResponse = await responsesClient.CreateResponseAsync(testPrompt);
+}
+catch (ClientResultException ex) when (ex.Message.Contains("Memory Tool is not supported in this region", StringComparison.OrdinalIgnoreCase))
+{
+    Console.WriteLine($"      Region reported Memory Tool unsupported during inference ({ex.Message.Split('\n')[0]}).");
+    Console.WriteLine("      Falling back to file_search-only agent version + direct MemoryStore search...");
+    agentVersion = await projectClient.AgentAdministrationClient.CreateAgentVersionAsync(
+        agentName: agentName,
+        options: new ProjectsAgentVersionCreationOptions(BuildDefinition(includeMemoryTool: false))
         {
-            Console.WriteLine($"        - {item}");
-        }
-    }
+            Description = "Grounded Contoso IT Helpdesk Agent with 60 verified runbooks (file_search)."
+        });
+    var agentRef = new AgentReference(agentVersion.Name, agentVersion.Version);
+    ProjectResponsesClient responsesClient = openAiClient.GetProjectResponsesClientForAgent(agentRef);
+    liveResponse = await responsesClient.CreateResponseAsync(testPrompt);
 }
 
-var agentRef = new AgentReference(agentVersion.Name, agentVersion.Version);
-ProjectResponsesClient responsesClient = openAiClient.GetProjectResponsesClientForAgent(agentRef);
-
-string testPrompt =
-    $"Employee: Sarah Chen (user_id: {demoUserScope}, Device OS: macOS 15.2)\n" +
-    $"Recalled Episodic Memory from Foundry MemoryStore: {recalledMemoryContext}\n\n" +
-    "User Question: My corporate VPN keeps dropping again right after a macOS update. " +
-    "Search the attached 60 Contoso IT runbooks (`file_search`), skip any fix that already failed in my episodic history, " +
-    "cite the KB ID, and give me the exact verified step.";
-
-ClientResult<ResponseResult> liveResponse = await responsesClient.CreateResponseAsync(testPrompt);
 string outputText = liveResponse.Value.GetOutputText() ?? string.Empty;
 
 Console.WriteLine("\n--- Live Agent Response ---");

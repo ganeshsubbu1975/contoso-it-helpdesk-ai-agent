@@ -65,9 +65,16 @@ azd up
 ### Option 3: Deploy Declarative Agent & 60 Runbooks directly to an Azure AI Foundry Project (C#)
 ```bash
 az login
-dotnet run --project src/ContosoItAgent.FoundryDeploy -- --endpoint https://<your-resource>.services.ai.azure.com/api/projects/<your-project>
+# Provision an eastus2 Foundry resource/project supporting native Memory Tool (if needed):
+az deployment group create --resource-group <your-rg> --template-file infra/foundry-eastus2.bicep
+
+# Deploy 60 runbooks, Memory Store, Agent, and run live smoke test:
+dotnet run --project src/ContosoItAgent.FoundryDeploy -- --endpoint https://ithelpdesk2026-eastus2.services.ai.azure.com/api/projects/contoso-it-helpdesk
+
+# Inspect live agents, Vector Stores, and Episodic Memories stored in Foundry:
+dotnet run --project src/ContosoItAgent.FoundryDeploy -- --inspect --endpoint https://ithelpdesk2026-eastus2.services.ai.azure.com/api/projects/contoso-it-helpdesk
 ```
-Uploads `data/runbooks.json` into a Foundry Vector Store (`contoso-it-runbooks-60`), provisions an Episodic Memory Store (`contoso-it-episodic-memory`), deploys `contoso-it-helpdesk-agent` (`gpt-4o`), and executes a live verification turn.
+Uploads `data/runbooks.json` into a Foundry Vector Store (`contoso-it-runbooks-60`), provisions & seeds an Episodic Memory Store (`contoso-it-episodic-memory`), attaches both `FileSearchTool` and `MemorySearchPreviewTool` to `contoso-it-helpdesk-agent` (`gpt-4o`), and executes a live verification turn.
 
 ## Run Automated Tests
 
