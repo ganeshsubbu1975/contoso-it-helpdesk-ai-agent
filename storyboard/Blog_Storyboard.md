@@ -1,75 +1,78 @@
-# Why Groundedness, Knowledge Base & Episodic Memory Turn AI Support From Guesswork Into First-Contact Wins
+# Why Your Enterprise Support Bot Keeps Repeating Failed Fixes — And How Episodic Memory & Self-Reflection Fix It
 
-*A 6-scene visual story showing how our **Contoso IT Helpdesk AI Agent** (`.NET 10 / C#`) pairs a **Verified Knowledge Base**, **User-Scoped Episodic Memory**, and a **Groundedness Double-Check** so clients never get bad guesses or repeat failed fixes.*
-
----
-
-## Scene 1: The Forgetful Chatbot Trap ("Groundhog Day" Support)
-
-![Panel 1: The Forgetful Chatbot Loop](assets/panel_1_the_frustration.png)
-
-**What Happened:**  
-Two weeks ago, Sarah Chen spent 25 minutes fixing a corporate VPN drop on her Mac. The usual **Standard VPN Reset** failed, and only switching to **Split-Tunnel Profile v2** (`KB-204 Section 3`) got her back online.
-
-Today, after an OS update, her VPN drops again. A regular chatbot has zero personal memory: it skims static text, forgets what failed two weeks ago, and cheerfully says: *"TRY STANDARD RESET!"*
-
-**Why Unverified Chatbots Frustrate Employees:**
-- **Guessing Without Proof:** Without strict Knowledge Base grounding, bots improvise generic steps.
-- **No Personal Memory:** Every conversation starts from zero, forcing users to repeat dead-end troubleshooting.
-- **Lost Trust:** People stop using self-service and send everything straight to human IT engineers.
+*A 6-scene graphic storyboard and live engineering walkthrough of the **Contoso IT Helpdesk AI Agent**, built in **.NET 10 (C#)** on **Microsoft Azure AI Foundry**, **Azure API Management (AI Gateway)**, **Cosmos DB**, and **Foundry Evals**.*
 
 ---
 
-## Scene 2: Pillar 1 — The Grounded Knowledge Base (60 Verified Runbooks, Zero Guessing)
+## Scene 1: The Stateless Chatbot Trap ("Groundhog Day" Support)
 
-![Panel 2: 60 Verified Runbooks — Facts Only, Grounded](assets/panel_kb_grounded_library.png)
+![Panel 1: The Stateless Chatbot Loop](assets/panel_1_the_frustration.png)
 
-**What Happened:**  
-Instead of letting an AI invent troubleshooting tips from memory, Contoso keeps **60 official, IT-approved runbooks** in `data/runbooks.json` (indexed in Azure AI Search across 9 categories like VPN, Identity/MFA, Developer Tools, Microsoft 365, and Security).
+**Story Beat:**  
+Two weeks ago, Sarah Chen (a Contoso engineer on macOS 15.2) spent 25 minutes troubleshooting corporate VPN drops. A standard VPN reset failed, and only switching to **Split-Tunnel Profile v2** (`KB-204 Section 3`) solved it.
 
-When Sarah asks for help, the AI fetches **`KB-204`**, **`KB-118`**, or **`KB-402`**—strictly bounded by an emerald **"FACTS ONLY — GROUNDED!"** rule. If no approved runbook covers the request, guessing is blocked and a Tier-2 IT ticket is created cleanly.
+Today, right after a macOS point update, her VPN disconnects again. When she messages a typical stateless RAG chatbot, it searches static documentation, forgets everything from two weeks ago, and cheerfully yells: *"TRY STANDARD RESET!"*
 
----
-
-## Scene 3: Pillar 2 — Scoped Episodic Memory (Remembering What Failed & Worked)
-
-![Panel 3: Cosmos DB Episodic Memory Vault](assets/panel_2_episodic_memory.png)
-
-**What Happened:**  
-Knowledge Base articles explain *general* IT fixes—**Episodic Memory** remembers *your* device and history.
-
-Instead of storing messy, bloated chat transcripts, our Cosmos DB `/user_id` vault saves crisp, privacy-scoped episode cards like **`ep-104`**:
-- **What Failed:** `Standard VPN Reset`
-- **What Worked:** `Split-Tunnel Profile v2`
-- **Context:** `macOS 15.2` · Linked runbook `KB-204` · Automatic 90-day expiration (plus automatic archiving when you upgrade your OS, and one-click clear anytime).
+**Why Baseline RAG Fails Clients:**
+- **Zero Cross-Session Memory:** Every chat starts from blank amnesia, forcing clients to repeat steps that already failed.
+- **Unchecked Policy Drift:** Without a pre-delivery verification step, first drafts overlook history and repeat dead-end troubleshooting steps.
+- **Escalation Overload:** Frustrated employees abandon self-service and flood Tier-2 engineers with repeat tickets.
 
 ---
 
-## Scene 4: Pillar 3 — The Groundedness & Memory Double-Check (Self-Reflection Gate)
+## Scene 2: Inside the Cosmos DB Episodic Memory Vault
 
-![Panel 4: Groundedness Self-Reflection Check](assets/panel_4_self_reflection.png)
+![Panel 2: Episodic Memory Vault](assets/panel_2_episodic_memory.png)
 
-**What Happened:**  
-Even when given the right documents, a first AI draft often starts at Section 1 of the playbook (`Standard VPN Reset`).
+**Story Beat:**  
+Instead of replaying bloated raw chat transcripts, the Contoso AI Agent pairs **Azure AI Search** (60 externalized IT runbooks in `data/runbooks.json` indexed via TF-IDF + vector embeddings) with a user-scoped **Episodic Memory Store** modeled on **Azure Cosmos DB** (partitioned strictly by `/user_id` with a 90-day TTL and OS-upgrade conflict resolution).
 
-Before a single word reaches Sarah, our **Self-Reflection Double-Check** inspects the draft against three simple questions:
-1. **Groundedness:** Does this cite a real Contoso runbook step (`KB-204`) with zero made-up advice?
-2. **Episodic Memory:** Does it avoid repeating anything marked `failed` in `ep-104`?
-3. **Safety:** Does it avoid unsafe shortcuts (like disabling firewalls or bypassing MFA)?
+When Sarah asks for help, the agent recalls **`ep-104`** in parallel with **`KB-204`**—instantly seeing what failed (`Standard VPN Reset`) and what worked (`Split-Tunnel Profile v2`) on her macOS device.
 
-It spots `Standard Reset`, crosses it out in red, and rewrites the reply straight to **Split-Tunnel Profile v2**—explaining clearly *why* it skipped the failed step.
+### Inside the Live Application: Episodic Memory Partition (`/user_id`)
+
+![Screenshot: Live Blazor Episodic Memory Tab](assets/screenshot_episodic_memory.png)
+
+Notice how `ep-104` stores structured high-signal fields—never raw chat logs—including `device_os`, `steps_tried` outcomes (`failed` vs. `resolved`), `kb_cited`, `model_cohort`, and a 90-day TTL, plus controls for OS-upgrade conflict resolution and one-click user memory purge (`DELETE /api/v1/memory/me`).
 
 ---
 
-## Scene 5: Proving Groundedness Across 55 Real-World Scenarios
+## Scene 3: The AI Gateway & 90/10 Canary Shield
 
-![Panel 5: Foundry Evals Quality Gate Across 55 Cases](assets/panel_5_foundry_evals_shield.png)
+![Panel 3: AI Gateway & 90/10 Canary Shield](assets/panel_3_ai_gateway_canary.png)
 
-**What Happened:**  
-Teams shouldn't have to guess whether their Knowledge Base and Episodic Memory are actually working. Every update is tested across **55 real-world multi-session scenarios**:
-- **4.99 / 5 Groundedness** — Answers stay anchored in approved runbooks.
-- **0% Repeat Failed Fixes** — Recalled failed steps are never suggested again.
-- **100% Safety Pass Rate** — Unsafe workarounds and unsupported guesses are stopped before delivery.
+**Story Beat:**  
+Before any model generates a single token, requests route through **Azure API Management (AI Gateway)**. Using unified model aliases, the gateway safely splits production traffic—**90% to stable `GPT-4o`** and **10% to candidate `GPT-4.1`**—while enforcing per-user `llm-token-limit` TPM quotas and an automatic **HTTP 429 circuit-breaker shield** that fails over seamlessly with zero agent code changes.
+
+---
+
+## Scene 4: Self-Reflection Catches the Repeat Failure
+
+![Panel 4: Self-Reflection Gate](assets/panel_4_self_reflection.png)
+
+**Story Beat:**  
+Even with strong retrieval, an LLM's initial draft often starts with Section 1 of a runbook (`Standard VPN Reset`). Before a single word reaches Sarah, our **capped 2-loop Self-Reflection Gate (`GPT-4o-mini`)** inspects the draft across three rules: **Runbook Grounding**, **Memory Consistency**, and **Contoso Safety**.
+
+It catches the conflict against `ep-104`, slashes out `Standard Reset`, and stamps **REVISE -> SPLIT-TUNNEL v2**—producing an answer that explicitly explains why the previously failed step was skipped.
+
+### Inside the Live Application: Helpdesk & Live Pipeline X-Ray
+
+![Screenshot: Live Helpdesk Chat and Pipeline X-Ray](assets/screenshot_helpdesk_xray.png)
+
+The **Live Pipeline X-Ray** on the right makes every millisecond transparent: the 7-stage Latency Waterfall (`3292 ms` total across retrieval, APIM canary route, draft, `GPT-4o-mini` critique, and revision #1) alongside the **Initial Draft vs. Final Verified Response** diff inspector.
+
+---
+
+## Scene 5: The Foundry Evals Quality Fortress
+
+![Panel 5: Foundry Evals Quality Fortress](assets/panel_5_foundry_evals_shield.png)
+
+**Story Beat:**  
+Engineering teams never ship blind prompt or model updates. **Foundry Evals** continuously benchmarks both **Stable (`gpt-4o`)** and **Canary (`gpt-4.1`)** cohorts against a **55-case multi-session golden dataset** (110 total cohort runs) covering all 9 KB categories, memory-conflict traps, out-of-scope Tier-2 escalations, and safety guardrails—automatically rolling back APIM canary weights to `0%` if Groundedness drops below `4.5/5`.
+
+### Inside the Live Application: 55-Case Foundry Evals & OTel Telemetry
+
+![Screenshot: Live Foundry Evals & Stable vs Canary Chart](assets/screenshot_foundry_evals.png)
 
 ---
 
@@ -77,11 +80,11 @@ Teams shouldn't have to guess whether their Knowledge Base and Episodic Memory a
 
 ![Panel 6: First-Contact Resolution Victory](assets/panel_6_first_contact_win.png)
 
-**What Happened:**  
-Sarah applies **Split-Tunnel Profile v2** on the very first message, gets back to work immediately, and clicks **Resolved**—keeping her Episodic Memory up to date for next time.
+**Story Beat:**  
+Sarah applies Split-Tunnel Profile v2 on the very first reply, clicks **Resolved** (updating her episodic memory automatically), and gets back to shipping code—while IT engineering watches **Groundedness (`4.99/5`)**, **Task Adherence (`4.9/5`)**, and **Repeat-Failed-Fix Rate (`0%`)** hold green across every release.
 
 ---
 
-## Explore the Open-Source .NET 10 Reference Project
+## Try & Explore the Full .NET 10 Reference Project
 - **GitHub Repository:** https://github.com/ganeshsubbu1975/contoso-it-helpdesk-ai-agent
-- **Core Pillars:** `Verified Knowledge Base (60 Runbooks)` · `Scoped Episodic Memory (/user_id)` · `Groundedness & Self-Reflection Verification` · `.NET 10 (C#)`
+- **Stack:** `.NET 10 (C#)` · `Blazor Interactive Server` · `Microsoft Azure AI Foundry` · `Azure API Management (AI Gateway)` · `Azure Cosmos DB` · `Azure AI Search` · `Foundry Evals`

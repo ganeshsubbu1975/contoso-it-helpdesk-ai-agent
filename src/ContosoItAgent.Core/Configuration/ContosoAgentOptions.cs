@@ -18,11 +18,16 @@ public sealed class ContosoAgentOptions
 }
 
 /// <summary>
-/// Connection endpoints and deployment aliases for live Azure Container Apps, APIM AI Gateway, AI Search, and Cosmos DB.
+/// Connection endpoints and deployment aliases for live Azure AI Foundry direct hosting or full APIM + Search + Cosmos hosting.
 /// </summary>
 public sealed class AzureHostingOptions
 {
     public string FoundryProjectEndpoint { get; set; } = string.Empty;
+    public string FoundryAgentName { get; set; } = "contoso-it-helpdesk-agent";
+    public string FoundryAgentVersion { get; set; } = "3";
+    public string FoundryMemoryStoreName { get; set; } = "contoso-it-episodic-memory";
+    public string FoundryGuardrailPolicy { get; set; } = "contoso-it-security-guardrail";
+
     public string ApimGatewayEndpoint { get; set; } = string.Empty;
     public string? ApimSubscriptionKey { get; set; }
     public string PrimaryDeploymentAlias { get; set; } = "it-agent-primary";
@@ -41,12 +46,30 @@ public sealed class AzureHostingOptions
 
     public string? ApplicationInsightsConnectionString { get; set; }
 
+    public bool IsFoundryDirectMode =>
+        !string.IsNullOrWhiteSpace(FoundryProjectEndpoint)
+        && string.IsNullOrWhiteSpace(ApimGatewayEndpoint);
+
     /// <summary>
     /// Validates required Azure endpoints when running with SimulationMode = false.
     /// </summary>
     public IReadOnlyList<string> ValidateForLiveMode()
     {
         var errors = new List<string>();
+        if (IsFoundryDirectMode)
+        {
+            ValidateHttpsUri(FoundryProjectEndpoint, "ContosoAgent:Azure:FoundryProjectEndpoint", errors);
+            if (string.IsNullOrWhiteSpace(FoundryAgentName))
+            {
+                errors.Add("ContosoAgent:Azure:FoundryAgentName is required in Foundry Direct mode.");
+            }
+            if (string.IsNullOrWhiteSpace(FoundryMemoryStoreName))
+            {
+                errors.Add("ContosoAgent:Azure:FoundryMemoryStoreName is required in Foundry Direct mode.");
+            }
+            return errors;
+        }
+
         ValidateHttpsUri(ApimGatewayEndpoint, "ContosoAgent:Azure:ApimGatewayEndpoint (AZURE_APIM_ENDPOINT)", errors);
         ValidateHttpsUri(SearchEndpoint, "ContosoAgent:Azure:SearchEndpoint (AZURE_SEARCH_ENDPOINT)", errors);
         ValidateHttpsUri(CosmosEndpoint, "ContosoAgent:Azure:CosmosEndpoint (AZURE_COSMOS_ENDPOINT)", errors);
