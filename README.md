@@ -9,7 +9,9 @@ Supports both **zero-key Local Simulator Mode** (`SimulationMode = true`) and **
 - [Product Requirements Document (PRD)](docs/Contoso_IT_Helpdesk_AI_Agent_PRD.docx)
 - [Technical Design Document (TDD)](docs/Contoso_IT_Helpdesk_AI_Agent_TDD.docx)
 - [Easy Cartoon Guide (Markdown)](storyboard/Easy_Visual_Guide.md) | [Easy Cartoon Guide (Word)](storyboard/Contoso_AI_Agent_Easy_Guide.docx)
-- [Visual Blog Storyboard](storyboard/Blog_Storyboard.md) | [LinkedIn Post](storyboard/LinkedIn_Post.md)
+- [Groundedness, KB & Memory Blog (Word)](storyboard/Groundedness_KB_EpisodicMemory_Blog.docx) | [Markdown](storyboard/Blog_Storyboard.md)
+- [Groundedness, KB & Memory LinkedIn (Word)](storyboard/Groundedness_KB_EpisodicMemory_LinkedIn.docx) | [Markdown](storyboard/LinkedIn_Post.md)
+- [Full Architecture Storyboard Pack (Word)](storyboard/Contoso_AI_Agent_Storyboard.docx) | [Blog Pack](storyboard/Blog_Storyboard.docx) | [LinkedIn Pack](storyboard/LinkedIn_Post.docx)
 
 ## Architecture Highlights (.NET 10 Solution — `ContosoItAgent.sln`)
 - **`src/ContosoItAgent.Core`**:
