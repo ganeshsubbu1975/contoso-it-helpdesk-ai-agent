@@ -185,15 +185,19 @@ public sealed class EpisodicMemoryStore
 
         var qVec = VectorMath.EmbedText(query);
         var qLower = query.ToLowerInvariant();
+        var qTokens = VectorMath.Tokenize(qLower);
         var scored = new List<(double Score, Episode Ep)>();
 
         foreach (var ep in active)
         {
-            var epVec = VectorMath.EmbedText($"{ep.Category} {ep.DeviceOs} {ep.Symptom} {ep.KbCited}");
-            var sim = VectorMath.CosineSimilarity(qVec, epVec);
+            var epText = $"{ep.Category} {ep.DeviceOs} {ep.Symptom} {ep.KbCited}";
+            var epVec = VectorMath.EmbedText(epText);
+            var sim = Math.Max(0.0, VectorMath.CosineSimilarity(qVec, epVec));
+            var epTokens = VectorMath.Tokenize($"{ep.Category} {ep.Symptom}");
+            var overlap = qTokens.Count(t => t.Length >= 3 && epTokens.Contains(t));
             var catBonus = qLower.Contains(ep.Category.ToLowerInvariant(), StringComparison.Ordinal) ? 0.25 : 0.0;
-            var score = sim + catBonus;
-            if (score >= 0.12 || catBonus > 0)
+            var score = sim + catBonus + Math.Min(0.45, overlap * 0.12);
+            if (score >= 0.12 || catBonus > 0 || overlap >= 1)
             {
                 scored.Add((score, ep));
             }

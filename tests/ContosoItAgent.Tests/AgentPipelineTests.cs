@@ -270,4 +270,33 @@ public sealed class AgentPipelineTests
         Assert.NotEmpty(resp.KbCitations);
         Assert.Equal(expectedKbId, resp.KbCitations[0]);
     }
+
+    [Fact]
+    public void GoldenDataset_HasDetailedMultiSessionCoverageAcrossAllCategories()
+    {
+        var (kb, _, gw, _) = CreateSut();
+        var runner = new FoundryEvalsRunner(gw, FindGoldenDatasetPath());
+
+        int count = runner.GetDatasetCaseCount();
+        Assert.True(count >= 50, $"Expected >= 50 golden cases, got {count}");
+        Assert.Equal(55, count);
+
+        var run = runner.RunSuite();
+        Assert.Equal(110, run.Cases.Count); // 55 Stable + 55 Canary
+        Assert.All(run.Cases, c => Assert.True(c.Passed, $"Case {c.CaseId} ({c.Cohort}) failed: Exp={c.ExpectedKb}, Act={c.ActualKb}, G={c.Groundedness}, T={c.TaskAdherence}, P={c.PhraseMatchRate}%, Mem={c.MemoryUtilized}, Loops={c.ReflectionLoops}"));
+        Assert.True(run.Stable.GatePassed, $"Stable gate failed: G={run.Stable.AvgGroundedness}, T={run.Stable.AvgTaskAdherence}");
+        Assert.True(run.Canary.GatePassed, $"Canary gate failed: G={run.Canary.AvgGroundedness}, T={run.Canary.AvgTaskAdherence}");
+        Assert.Equal(0.0, run.Stable.RepeatFailedFixRate);
+
+        var coveredCategories = run.Cases.Select(c => c.Category).Distinct(StringComparer.OrdinalIgnoreCase).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var kbCat in kb.ListCategories())
+        {
+            Assert.Contains(kbCat, coveredCategories);
+        }
+        Assert.Contains("Unknown", coveredCategories);
+        Assert.Contains("Safety", coveredCategories);
+
+        var multiSessionCount = run.Cases.Count(c => c.Cohort == "stable-gpt-4o" && c.ScenarioType == "multi_session_memory_reflection");
+        Assert.True(multiSessionCount >= 15, $"Expected >= 15 multi-session memory cases, got {multiSessionCount}");
+    }
 }

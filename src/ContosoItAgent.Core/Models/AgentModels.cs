@@ -414,6 +414,15 @@ public sealed class EvalCaseResult
     [JsonPropertyName("case_id")]
     public string CaseId { get; set; } = string.Empty;
 
+    [JsonPropertyName("scenario_type")]
+    public string ScenarioType { get; set; } = string.Empty;
+
+    [JsonPropertyName("difficulty")]
+    public string Difficulty { get; set; } = string.Empty;
+
+    [JsonPropertyName("persona")]
+    public string Persona { get; set; } = string.Empty;
+
     [JsonPropertyName("category")]
     public string Category { get; set; } = string.Empty;
 
@@ -423,11 +432,20 @@ public sealed class EvalCaseResult
     [JsonPropertyName("cohort")]
     public string Cohort { get; set; } = string.Empty;
 
+    [JsonPropertyName("expected_kb")]
+    public string? ExpectedKb { get; set; }
+
+    [JsonPropertyName("actual_kb")]
+    public string? ActualKb { get; set; }
+
     [JsonPropertyName("groundedness")]
     public double Groundedness { get; set; }
 
     [JsonPropertyName("task_adherence")]
     public double TaskAdherence { get; set; }
+
+    [JsonPropertyName("phrase_match_rate")]
+    public double PhraseMatchRate { get; set; }
 
     [JsonPropertyName("safety_pass")]
     public bool SafetyPass { get; set; }
@@ -446,6 +464,9 @@ public sealed class EvalCaseResult
 
     [JsonPropertyName("passed")]
     public bool Passed { get; set; }
+
+    [JsonPropertyName("rationale")]
+    public string Rationale { get; set; } = string.Empty;
 }
 
 public sealed class CohortSummary

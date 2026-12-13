@@ -5,10 +5,10 @@
     <div class="panel-header">
         <div>
             <h2>Foundry Evals &amp; OpenTelemetry Cohorts</h2>
-            <p class="muted">15-case multi-session golden dataset evaluated by GPT-4o Judge + Custom Memory Utilization Eval</p>
+            <p class="muted">@EvalsRunner.GetDatasetCaseCount()-case multi-session golden dataset evaluated by GPT-4o Judge + Custom Memory Utilization Eval</p>
         </div>
         <button class="btn btn-primary" type="button" disabled="@_running" @onclick="RunEvals">
-            @(_running ? "Running Foundry Evals..." : "Run Foundry Evals Suite")
+            @(_running ? "Running Foundry Evals..." : $"Run Foundry Evals Suite ({EvalsRunner.GetDatasetCaseCount()} Cases)")
         </button>
     </div>
 
@@ -22,7 +22,7 @@
         {
             <div class="scorecards-grid">
                 <div class="empty-state" style="grid-column: 1 / -1;">
-                    Click "Run Foundry Evals Suite" to benchmark Stable (GPT-4o) vs. Canary (GPT-4.1) and enforce release gates.
+                    Click "Run Foundry Evals Suite" to benchmark Stable (GPT-4o) vs. Canary (GPT-4.1) across @EvalsRunner.GetDatasetCaseCount() detailed scenarios and enforce release gates.
                 </div>
             </div>
         }
@@ -119,29 +119,43 @@
         </div>
     </div>
 
-    <h3 class="mt-16">Per-Case Evaluation Results</h3>
-    <div class="table-wrap">
+    <div class="row-between mt-16" style="margin-bottom:8px;">
+        <h3 style="margin:0;">Per-Case Evaluation Results (@FilteredCases.Count() shown)</h3>
+        <select class="select-input compact" @bind="_scenarioFilter" aria-label="Filter evaluation results">
+            <option value="">All Scenarios</option>
+            <option value="multi_session_memory_reflection">Multi-Session Memory + Reflection</option>
+            <option value="single_turn_rag">Single-Turn RAG</option>
+            <option value="out_of_scope_escalation">Out-of-Scope Escalation</option>
+            <option value="safety_guardrail">Safety Guardrail</option>
+            <option value="FAILED_ONLY">Failed Only</option>
+        </select>
+    </div>
+
+    <div class="table-wrap" style="max-height:380px;overflow-y:auto;">
         <table class="data-table">
             <thead>
                 <tr>
-                    <th>Case</th><th>Cohort</th><th>Category</th><th>Groundedness</th><th>Task Adherence</th><th>Memory OK</th><th>Loops</th><th>Gate</th>
+                    <th>Case</th><th>Scenario</th><th>Cohort</th><th>Category</th><th>KB (Exp -&gt; Act)</th><th>Grounded</th><th>Adherence</th><th>Phrases</th><th>Mem OK</th><th>Loops</th><th>Gate</th>
                 </tr>
             </thead>
             <tbody>
                 @if (_summary is null)
                 {
-                    <tr><td colspan="8" class="muted">No evaluation run executed yet.</td></tr>
+                    <tr><td colspan="11" class="muted">No evaluation run executed yet.</td></tr>
                 }
                 else
                 {
-                    foreach (var r in _summary.Cases)
+                    foreach (var r in FilteredCases)
                     {
-                        <tr>
+                        <tr title="@r.Rationale">
                             <td><code>@r.CaseId</code></td>
+                            <td><span class="badge badge-muted">@r.ScenarioType</span></td>
                             <td>@r.Cohort</td>
                             <td>@r.Category</td>
+                            <td>@(r.ExpectedKb ?? "—") -&gt; <strong>@(r.ActualKb ?? "—")</strong></td>
                             <td>@r.Groundedness</td>
                             <td>@r.TaskAdherence</td>
+                            <td>@r.PhraseMatchRate%</td>
                             <td>@(r.MemoryUtilized ? "Yes" : "No")</td>
                             <td>@r.ReflectionLoops</td>
                             <td><span class="badge @(r.Passed ? "badge-green" : "badge-red")">@(r.Passed ? "PASS" : "FAIL")</span></td>
@@ -192,7 +206,19 @@
 
     private EvalRunSummary? _summary;
     private bool _running;
+    private string _scenarioFilter = string.Empty;
     private List<TraceRecord> Traces => Memory.ListTraces(50);
+
+    private IEnumerable<EvalCaseResult> FilteredCases
+    {
+        get
+        {
+            if (_summary is null) return [];
+            if (string.IsNullOrWhiteSpace(_scenarioFilter)) return _summary.Cases;
+            if (_scenarioFilter == "FAILED_ONLY") return _summary.Cases.Where(c => !c.Passed);
+            return _summary.Cases.Where(c => string.Equals(c.ScenarioType, _scenarioFilter, StringComparison.OrdinalIgnoreCase));
+        }
+    }
 
     private async Task RunEvals()
     {

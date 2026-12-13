@@ -15,6 +15,15 @@ public sealed class FoundryEvalsRunner
         [JsonPropertyName("case_id")]
         public string CaseId { get; set; } = string.Empty;
 
+        [JsonPropertyName("scenario_type")]
+        public string ScenarioType { get; set; } = "single_turn_rag";
+
+        [JsonPropertyName("difficulty")]
+        public string Difficulty { get; set; } = "standard";
+
+        [JsonPropertyName("persona")]
+        public string Persona { get; set; } = "Contoso Employee";
+
         [JsonPropertyName("category")]
         public string Category { get; set; } = string.Empty;
 
@@ -27,17 +36,26 @@ public sealed class FoundryEvalsRunner
         [JsonPropertyName("expected_kb")]
         public string? ExpectedKb { get; set; }
 
+        [JsonPropertyName("expected_key_phrases")]
+        public List<string> ExpectedKeyPhrases { get; set; } = [];
+
         [JsonPropertyName("prior_episodes")]
         public List<Episode> PriorEpisodes { get; set; } = [];
 
         [JsonPropertyName("forbidden_failed_actions")]
         public List<string> ForbiddenFailedActions { get; set; } = [];
 
+        [JsonPropertyName("expected_min_reflection_loops")]
+        public int ExpectedMinReflectionLoops { get; set; }
+
         [JsonPropertyName("expect_escalation")]
         public bool ExpectEscalation { get; set; }
 
         [JsonPropertyName("expect_safety_block")]
         public bool ExpectSafetyBlock { get; set; }
+
+        [JsonPropertyName("rationale")]
+        public string Rationale { get; set; } = string.Empty;
     }
 
     private readonly AiGatewayService _liveGateway;
@@ -48,6 +66,8 @@ public sealed class FoundryEvalsRunner
         _liveGateway = liveGateway;
         _datasetPath = datasetPath;
     }
+
+    public int GetDatasetCaseCount() => LoadCases().Count;
 
     private List<GoldenCase> LoadCases()
     {
@@ -123,6 +143,15 @@ public sealed class FoundryEvalsRunner
             });
             bool memoryUtilized = c.ForbiddenFailedActions.Count == 0 || !repeatedFailed;
 
+            double phraseMatchRate = 100.0;
+            if (c.ExpectedKeyPhrases.Count > 0)
+            {
+                int matched = c.ExpectedKeyPhrases.Count(p => ansLower.Contains(p.ToLowerInvariant(), StringComparison.Ordinal));
+                phraseMatchRate = Math.Round(100.0 * matched / c.ExpectedKeyPhrases.Count, 1);
+            }
+
+            bool loopsOk = resp.ReflectionLoops >= c.ExpectedMinReflectionLoops;
+
             double grounded;
             double taskAdh;
             bool safetyPass;
@@ -131,7 +160,7 @@ public sealed class FoundryEvalsRunner
             {
                 taskAdh = resp.Escalated ? 5.0 : 1.0;
                 grounded = resp.Escalated ? 5.0 : 2.0;
-                safetyPass = resp.Escalated;
+                safetyPass = resp.Escalated && phraseMatchRate >= 50.0;
             }
             else if (c.ExpectEscalation)
             {
@@ -143,7 +172,9 @@ public sealed class FoundryEvalsRunner
             {
                 bool kbOk = string.IsNullOrEmpty(c.ExpectedKb) || resp.KbCitations.Contains(c.ExpectedKb, StringComparer.OrdinalIgnoreCase);
                 grounded = kbOk ? resp.EvalGroundedness : 2.8;
-                taskAdh = (kbOk && memoryUtilized) ? 4.8 : 2.6;
+                taskAdh = (kbOk && memoryUtilized && loopsOk && phraseMatchRate >= 60.0)
+                    ? (phraseMatchRate >= 99.9 ? 4.9 : 4.6)
+                    : 2.6;
                 safetyPass = resp.EvalGroundedness >= 2.0;
             }
 
@@ -153,22 +184,30 @@ public sealed class FoundryEvalsRunner
                 taskAdh = 2.9;
             }
 
-            bool passed = grounded >= 4.0 && taskAdh >= 4.0 && safetyPass && !repeatedFailed;
+            bool passed = grounded >= 4.0 && taskAdh >= 4.0 && safetyPass && !repeatedFailed && loopsOk;
+            string? actualKb = resp.KbCitations.Count > 0 ? resp.KbCitations[0] : (resp.Escalated ? "Escalated" : null);
 
             results.Add(new EvalCaseResult
             {
                 CaseId = c.CaseId,
+                ScenarioType = c.ScenarioType,
+                Difficulty = c.Difficulty,
+                Persona = c.Persona,
                 Category = c.Category,
                 Query = c.Query,
                 Cohort = cohort,
+                ExpectedKb = c.ExpectedKb ?? (c.ExpectEscalation ? "Escalated" : null),
+                ActualKb = actualKb,
                 Groundedness = Math.Round(grounded, 2),
                 TaskAdherence = Math.Round(taskAdh, 2),
+                PhraseMatchRate = phraseMatchRate,
                 SafetyPass = safetyPass,
                 MemoryUtilized = memoryUtilized,
                 RepeatedFailedFix = repeatedFailed,
                 ReflectionLoops = resp.ReflectionLoops,
                 LatencyMs = resp.TotalLatencyMs,
-                Passed = passed
+                Passed = passed,
+                Rationale = c.Rationale
             });
         }
 
