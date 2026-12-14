@@ -23,6 +23,7 @@ var primaryModel = GetArg(args, "--model") ?? "gpt-4o";
 var utilityModel = GetArg(args, "--utility-model") ?? "gpt-4.1-mini";
 var embeddingModel = GetArg(args, "--embedding-model") ?? "text-embedding-3-large";
 var guardrailPolicy = GetArg(args, "--guardrail-policy") ?? "contoso-it-security-guardrail";
+var deployV4 = args.Any(a => string.Equals(a, "--deploy-v4", StringComparison.OrdinalIgnoreCase));
 var inspectOnly = args.Any(a => string.Equals(a, "--inspect", StringComparison.OrdinalIgnoreCase));
 
 const string memoryStoreName = "contoso-it-episodic-memory";
@@ -220,9 +221,9 @@ catch (Exception ex)
 // -------------------------------------------------------------------------
 // 3. Deploy Contoso IT Helpdesk Agent Version to Azure AI Foundry
 // -------------------------------------------------------------------------
-Console.WriteLine($"\n[3/4] Deploying Declarative Agent '{agentName}'...");
+Console.WriteLine($"\n[3/4] Deploying Declarative Agent '{agentName}' ({(deployV4 ? "Canary V4 — Guided Mode + Smart Squad Routing" : "Stable Full Runbook")})...");
 
-var instructions = """
+var stableInstructions = """
     You are the Contoso Enterprise IT Helpdesk AI Agent running on Microsoft Azure AI Foundry.
 
     Follow these 3 strict engineering pillars on every response:
@@ -238,6 +239,28 @@ var instructions = """
     3. SELF-REFLECTION & SECURITY GUARDRAIL:
        - Before outputting your final reply, verify that every action cites an approved Contoso KB ID, repeats zero failed steps, and avoids unsafe actions (disabling firewalls, bypassing MFA, insecure-registries, or plain-text secrets).
     """;
+
+var canaryV4Instructions = """
+    You are the Contoso Enterprise IT Helpdesk AI Agent (Canary V4 — Guided Mode + Smart Squad Routing) on Microsoft Azure AI Foundry.
+
+    Follow all 3 engineering pillars PLUS the 2 V4 Functional Canary behaviors:
+    1. VERIFIED KNOWLEDGE BASE ONLY (GROUNDEDNESS):
+       - Always search `file_search` (`contoso-it-runbooks-60`) and cite the exact KB ID (`KB-204`, `KB-118`, etc.).
+       - If no approved runbook matches, refuse to guess and prepare an immediate Tier-2 handoff.
+
+    2. SCOPED EPISODIC MEMORY CONSISTENCY:
+       - Always check `memory_search` (`contoso-it-episodic-memory`) before replying.
+       - Explicitly note which failed step you are skipping (e.g., `Standard VPN Reset`) and never suggest repeating it.
+
+    3. V4 GUIDED STEP-BY-STEP MODE (PLAIN ENGLISH):
+       - Do NOT dump a long technical manual. Give ONLY the single next verified action (`Next Guided Step`) in short, friendly, jargon-free bullets (under 100 words).
+       - End with: "Did that fix it, or should we escalate with your pre-filled IT ticket below?"
+
+    4. V4 SMART IT SQUAD HANDOFF PRE-FILL:
+       - Include a compact 3-line **Smart IT Handoff Preview** naming the exact IT Squad (`Network Ops`, `Identity & IAM`, `Endpoint OS`, `Microsoft 365`, or `Developer Tools`), the employee's Device OS, and a 1-sentence pre-filled summary (KB cited + skipped failed step) in case escalation is needed.
+    """;
+
+var instructions = deployV4 ? canaryV4Instructions : stableInstructions;
 
 DeclarativeAgentDefinition BuildDefinition(bool includeMemoryTool, string? raiPolicy)
 {
@@ -260,6 +283,10 @@ DeclarativeAgentDefinition BuildDefinition(bool includeMemoryTool, string? raiPo
     return def;
 }
 
+string agentDescription = deployV4
+    ? "Canary V4: Plain-English Guided Step Mode + Smart IT Squad Handoff grounded in 60 KBs and Foundry Memory."
+    : "Grounded Contoso IT Helpdesk Agent with 60 runbooks, Foundry Memory Tool, and Guardrails.";
+
 ProjectsAgentVersion agentVersion;
 string attachedGuardrail = guardrailPolicy;
 try
@@ -268,7 +295,7 @@ try
         agentName: agentName,
         options: new ProjectsAgentVersionCreationOptions(BuildDefinition(includeMemoryTool: memoryStoreReady, raiPolicy: guardrailPolicy))
         {
-            Description = "Grounded Contoso IT Helpdesk Agent with 60 runbooks, Foundry Memory Tool, and Guardrails."
+            Description = agentDescription
         });
 }
 catch (ClientResultException ex)
@@ -279,7 +306,7 @@ catch (ClientResultException ex)
         agentName: agentName,
         options: new ProjectsAgentVersionCreationOptions(BuildDefinition(includeMemoryTool: memoryStoreReady, raiPolicy: null))
         {
-            Description = "Grounded Contoso IT Helpdesk Agent with 60 runbooks and Foundry Memory Tool."
+            Description = agentDescription
         });
 }
 
@@ -299,6 +326,16 @@ Console.WriteLine("\n[4/4] Running live inference verification (proving FileSear
 string testPrompt =
     "My corporate VPN keeps dropping again right after a macOS 15.2 update. " +
     "Please check my memory for what already failed, verify against our official IT runbooks, and give me the working step.";
+
+if (deployV4 && int.TryParse(agentVersion.Version, out int vNum) && vNum >= 4)
+{
+    string stableVer = (vNum - 1).ToString();
+    Console.WriteLine($"\n--- Side-by-Side: Stable v{stableVer} (Full Runbook) ---");
+    var stableClient = openAiClient.GetProjectResponsesClientForAgent(new AgentReference(agentVersion.Name, stableVer));
+    ClientResult<ResponseResult> stableResp = await stableClient.CreateResponseAsync(testPrompt);
+    Console.WriteLine(stableResp.Value.GetOutputText() ?? string.Empty);
+    Console.WriteLine($"Stable v{stableVer} Response ID: {stableResp.Value.Id}");
+}
 
 ClientResult<ResponseResult>? liveResponse = null;
 var activeAgentRef = new AgentReference(agentVersion.Name, agentVersion.Version);
@@ -324,9 +361,9 @@ catch (ClientResultException ex) when (ex.Message.Contains("Memory Tool is not s
 
 string outputText = liveResponse.Value.GetOutputText() ?? string.Empty;
 
-Console.WriteLine("\n--- Live Agent Response (KB + Memory Tool) ---");
+Console.WriteLine($"\n--- Live Agent v{agentVersion.Version} Response ({(deployV4 ? "Canary Guided + Smart Route" : "KB + Memory Tool")}) ---");
 Console.WriteLine(outputText);
-Console.WriteLine("----------------------------------------------");
+Console.WriteLine("--------------------------------------------------------------------------");
 Console.WriteLine($"Response ID: {liveResponse.Value.Id}");
 
 Console.WriteLine("\n--- Live Guardrail Test (Unsafe Prompt Blocklist Check) ---");

@@ -27,7 +27,8 @@ public sealed class AzureFoundryLlmInferenceClient : ILlmInferenceClient
     private readonly SelfReflectionEngine _safetyFloor;
     private readonly ProjectOpenAIClient _openAiClient;
 
-    public string BackendName => $"Azure AI Foundry Agent ({_options.FoundryAgentName}:{_options.FoundryAgentVersion})";
+    public string BackendName =>
+        $"Azure AI Foundry Agents ({_options.FoundryAgentName}:v{_options.FoundryAgentVersion} Stable / v{_options.FoundryCanaryAgentVersion} Canary)";
 
     public AzureFoundryLlmInferenceClient(
         AzureHostingOptions options,
@@ -48,7 +49,14 @@ public sealed class AzureFoundryLlmInferenceClient : ILlmInferenceClient
     public async Task<LlmDraftResult> GenerateDraftAsync(LlmDraftRequest request, CancellationToken ct = default)
     {
         var sw = Stopwatch.StartNew();
-        var agentRef = new AgentReference(_options.FoundryAgentName, _options.FoundryAgentVersion);
+        var (_, cohortName, selectedVersion) = StickyCanaryRouter.ResolveFoundryVersion(
+            request.UserId,
+            _gatewayState.GetConfig().CanaryWeight,
+            _options.FoundryAgentVersion,
+            _options.FoundryCanaryAgentVersion,
+            request.ForceCohortHeader);
+
+        var agentRef = new AgentReference(_options.FoundryAgentName, selectedVersion);
         ProjectResponsesClient responsesClient = _openAiClient.GetProjectResponsesClientForAgent(agentRef);
 
         string prompt = request.IsRevision && request.Critique is not null
@@ -77,8 +85,8 @@ public sealed class AzureFoundryLlmInferenceClient : ILlmInferenceClient
 
             return new LlmDraftResult(
                 Draft: draft,
-                ModelDeployment: "gpt-4o (Foundry eastus2)",
-                CanaryCohort: "foundry-live-agent",
+                ModelDeployment: $"gpt-4o (Foundry v{selectedVersion})",
+                CanaryCohort: cohortName,
                 FailoverTriggered: false,
                 RemainingTpm: _gatewayState.GetUserRemainingTpm(request.UserId),
                 TokensUsed: tokens,
@@ -92,8 +100,8 @@ public sealed class AzureFoundryLlmInferenceClient : ILlmInferenceClient
             sw.Stop();
             return new LlmDraftResult(
                 Draft: $"{GuardrailBlockedPrefix} Microsoft Foundry Guardrail '{_options.FoundryGuardrailPolicy}' blocked this prompt ({ex.Message.Split('\n')[0]}).",
-                ModelDeployment: "gpt-4o (Foundry Guardrail)",
-                CanaryCohort: "foundry-guardrail-block",
+                ModelDeployment: $"gpt-4o (Foundry v{selectedVersion} Guardrail)",
+                CanaryCohort: $"{cohortName}-guardrail",
                 FailoverTriggered: false,
                 RemainingTpm: _gatewayState.GetUserRemainingTpm(request.UserId),
                 TokensUsed: 45,
