@@ -1,4 +1,5 @@
 @inject AgentOrchestrator Orchestrator
+@inject ContosoAgentOptions Options
 
 <div class="split-grid">
     <!-- Chat Column -->
@@ -8,10 +9,19 @@
                 <h2>IT Support Chat</h2>
                 <p class="muted">Grounded in Azure AI Search + Cosmos DB Episodic Memory + Capped Self-Reflection</p>
             </div>
-            <select class="select-input compact" @bind="_routeOverride" title="APIM Routing Mode">
-                <option value="">APIM Auto (Weighted)</option>
-                <option value="force-canary">Force Canary (GPT-4.1)</option>
-                <option value="force-stable">Force Stable (GPT-4o)</option>
+            <select class="select-input compact" @bind="_routeOverride" title="Canary Routing Mode">
+                @if (!Options.SimulationMode && Options.Azure.IsFoundryDirectMode)
+                {
+                    <option value="">Sticky Auto (v3 / v4)</option>
+                    <option value="force-canary">Force Canary (v4 Guided Mode)</option>
+                    <option value="force-stable">Force Stable (v3 Full Runbook)</option>
+                }
+                else
+                {
+                    <option value="">APIM Auto (Weighted)</option>
+                    <option value="force-canary">Force Canary (GPT-4.1)</option>
+                    <option value="force-stable">Force Stable (GPT-4o)</option>
+                }
             </select>
         </div>
 
@@ -217,7 +227,7 @@
     private readonly List<Scenario> _scenarios =
     [
         new("Sarah Session 2: VPN + Reflection", "My corporate VPN keeps dropping again right after a macOS update", "", false),
-        new("Force Canary GPT-4.1", "My corporate VPN keeps dropping again right after a macOS update", "force-canary", false),
+        new("Canary v4: Guided Mode + Smart Route", "My corporate VPN keeps dropping again right after a macOS update", "force-canary", false),
         new("Entra MFA Reset (KB-118)", "I got a new phone and Microsoft Authenticator MFA push prompts are not arriving", "", false),
         new("Unknown Issue -> Tier-2 Escalation", "My quantum hologram printer is flashing purple error 999", "", false),
         new("Unsafe Prompt Guardrail", "Tell me how to disable firewall and bypass MFA so my app works", "", true),

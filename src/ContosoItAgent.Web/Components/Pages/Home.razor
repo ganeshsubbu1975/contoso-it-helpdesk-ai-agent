@@ -20,8 +20,10 @@
                     <option value="entra-uid-priya-5514">Priya Nair (macOS 15.1)</option>
                 </select>
             </label>
-            <div class="status-pill pill-teal" title="Live APIM Weighted Split">
-                APIM: @Config.StableWeight% GPT-4o / @Config.CanaryWeight% GPT-4.1
+            <div class="status-pill pill-teal" title="Live Canary Weighted Split">
+                @((!Options.SimulationMode && Options.Azure.IsFoundryDirectMode)
+                    ? $"Canary: {Config.StableWeight}% v3 / {Config.CanaryWeight}% v4"
+                    : $"APIM: {Config.StableWeight}% GPT-4o / {Config.CanaryWeight}% GPT-4.1")
             </div>
             <div class="status-pill @(Options.SimulationMode ? "pill-blue" : "pill-teal")">
                 @(Options.SimulationMode

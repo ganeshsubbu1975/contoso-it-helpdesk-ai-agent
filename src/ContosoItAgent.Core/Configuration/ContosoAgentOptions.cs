@@ -25,6 +25,7 @@ public sealed class AzureHostingOptions
     public string FoundryProjectEndpoint { get; set; } = string.Empty;
     public string FoundryAgentName { get; set; } = "contoso-it-helpdesk-agent";
     public string FoundryAgentVersion { get; set; } = "3";
+    public string FoundryCanaryAgentVersion { get; set; } = "4";
     public string FoundryMemoryStoreName { get; set; } = "contoso-it-episodic-memory";
     public string FoundryGuardrailPolicy { get; set; } = "contoso-it-security-guardrail";
 

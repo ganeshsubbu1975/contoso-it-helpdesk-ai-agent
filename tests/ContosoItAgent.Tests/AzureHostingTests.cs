@@ -333,4 +333,31 @@ public sealed class AzureHostingTests
         Assert.Contains("\"ttl\":7776000", handler.Requests[0].Body);
         Assert.Equal("True", handler.Requests[1].Headers["x-ms-documentdb-isquery"]);
     }
+
+    [Fact]
+    public void StickyCanaryRouter_DeterministicPerUserAndRespectsOverrides()
+    {
+        int b1 = StickyCanaryRouter.ComputeBucket("entra-uid-sarah-8492");
+        int b2 = StickyCanaryRouter.ComputeBucket("entra-uid-sarah-8492");
+        Assert.Equal(b1, b2);
+        Assert.InRange(b1, 0, 99);
+
+        var stable0 = StickyCanaryRouter.ResolveFoundryVersion("entra-uid-sarah-8492", canaryWeight: 0, "3", "4");
+        Assert.False(stable0.IsCanary);
+        Assert.Equal("3", stable0.SelectedVersion);
+        Assert.Equal("stable-v3-runbook", stable0.CohortName);
+
+        var canary100 = StickyCanaryRouter.ResolveFoundryVersion("entra-uid-sarah-8492", canaryWeight: 100, "3", "4");
+        Assert.True(canary100.IsCanary);
+        Assert.Equal("4", canary100.SelectedVersion);
+        Assert.Equal("canary-v4-guided", canary100.CohortName);
+
+        var forcedCanary = StickyCanaryRouter.ResolveFoundryVersion("entra-uid-sarah-8492", canaryWeight: 0, "3", "4", "force-canary");
+        Assert.True(forcedCanary.IsCanary);
+        Assert.Equal("4", forcedCanary.SelectedVersion);
+
+        var forcedStable = StickyCanaryRouter.ResolveFoundryVersion("entra-uid-sarah-8492", canaryWeight: 100, "3", "4", "force-stable");
+        Assert.False(forcedStable.IsCanary);
+        Assert.Equal("3", forcedStable.SelectedVersion);
+    }
 }

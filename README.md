@@ -71,6 +71,9 @@ az deployment group create --resource-group <your-rg> --template-file infra/foun
 # Deploy 60 runbooks, Memory Store, Agent, and run live smoke test:
 dotnet run --project src/ContosoItAgent.FoundryDeploy -- --endpoint https://ithelpdesk2026-eastus2.services.ai.azure.com/api/projects/contoso-it-helpdesk
 
+# Deploy V4 Canary (Plain-English Guided Mode + Smart IT Squad Routing) alongside V3 Stable:
+dotnet run --project src/ContosoItAgent.FoundryDeploy -- --deploy-v4 --endpoint https://ithelpdesk2026-eastus2.services.ai.azure.com/api/projects/contoso-it-helpdesk
+
 # Inspect live agents, Vector Stores, and Episodic Memories stored in Foundry:
 dotnet run --project src/ContosoItAgent.FoundryDeploy -- --inspect --endpoint https://ithelpdesk2026-eastus2.services.ai.azure.com/api/projects/contoso-it-helpdesk
 ```
