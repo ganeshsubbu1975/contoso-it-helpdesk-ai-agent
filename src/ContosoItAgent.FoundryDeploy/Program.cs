@@ -264,12 +264,15 @@ var instructions = deployV4 ? canaryV4Instructions : stableInstructions;
 
 DeclarativeAgentDefinition BuildDefinition(bool includeMemoryTool, string? raiPolicy)
 {
+    var fileSearchTool = ResponseTool.CreateFileSearchTool(vectorStoreIds: [vectorStore.Id]);
+    fileSearchTool.MaxResultCount = 5;
+
     var def = new DeclarativeAgentDefinition(model: primaryModel)
     {
         Instructions = instructions,
         Tools =
         {
-            ResponseTool.CreateFileSearchTool(vectorStoreIds: [vectorStore.Id])
+            fileSearchTool
         }
     };
     if (!string.IsNullOrWhiteSpace(raiPolicy))

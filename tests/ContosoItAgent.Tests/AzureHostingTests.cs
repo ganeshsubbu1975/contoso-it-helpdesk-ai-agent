@@ -360,4 +360,18 @@ public sealed class AzureHostingTests
         Assert.False(forcedStable.IsCanary);
         Assert.Equal("3", forcedStable.SelectedVersion);
     }
+
+    [Fact]
+    public void FoundryGuardrailClassifier_DistinguishesContentFilterFromToolUserError()
+    {
+        Assert.True(AzureFoundryLlmInferenceClient.IsGuardrailBlockMessage("HTTP 400 (invalid_request_error: content_filter)"));
+        Assert.True(AzureFoundryLlmInferenceClient.IsGuardrailBlockMessage("HTTP 400 custom blocklist triggered"));
+        Assert.True(AzureFoundryLlmInferenceClient.IsGuardrailBlockMessage("ResponsibleAI policy violation detected"));
+        Assert.False(AzureFoundryLlmInferenceClient.IsGuardrailBlockMessage("HTTP 400 (invalid_request_error: tool_user_error)"));
+        Assert.False(AzureFoundryLlmInferenceClient.IsGuardrailBlockMessage(""));
+        Assert.False(AzureFoundryLlmInferenceClient.IsGuardrailBlockMessage(null));
+
+        Assert.True(AzureFoundryLlmInferenceClient.IsTransientToolUserError("HTTP 400 (invalid_request_error: tool_user_error)"));
+        Assert.False(AzureFoundryLlmInferenceClient.IsTransientToolUserError("HTTP 400 (invalid_request_error: content_filter)"));
+    }
 }
