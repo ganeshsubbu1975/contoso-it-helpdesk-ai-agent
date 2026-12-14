@@ -163,7 +163,9 @@ public sealed class AgentOrchestrator
             }
 
             reflectionLoops++;
-            var cohortOverride = modelCohort == "stable-gpt-4o" ? "force-stable" : "force-canary";
+            var cohortOverride = modelCohort.Contains("canary", StringComparison.OrdinalIgnoreCase)
+                ? "force-canary"
+                : "force-stable";
             var revisionResult = await _llmClient.GenerateDraftAsync(new LlmDraftRequest(
                 UserId: req.UserId,
                 Query: req.Query,

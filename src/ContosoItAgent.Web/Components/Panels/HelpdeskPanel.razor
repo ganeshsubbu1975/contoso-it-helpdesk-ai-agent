@@ -31,7 +31,8 @@
                 var localSc = sc;
                 <button class="chip @(localSc.IsWarn ? "chip-warn" : "")"
                         type="button"
-                        @onclick="() => SendQuery(localSc.Query, localSc.Route)">
+                        disabled="@_isSending"
+                        @onclick="() => SendQuery(localSc.Query, string.IsNullOrWhiteSpace(localSc.Route) ? _routeOverride : localSc.Route)">
                     @localSc.Label
                 </button>
             }
@@ -57,8 +58,9 @@
                         var r = item.Response;
                         <div class="msg-agent">
                             <div class="msg-badges">
-                                <span class="badge @(r.ModelCohort == "canary-gpt-4.1" ? "badge-amber" : "badge-blue")">
-                                    @(r.ModelCohort == "canary-gpt-4.1" ? "Canary" : "Stable"): @r.ModelDeployment
+                                @{ var isCanary = r.ModelCohort.Contains("canary", StringComparison.OrdinalIgnoreCase); }
+                                <span class="badge @(isCanary ? "badge-amber" : "badge-blue")">
+                                    @(isCanary ? "Canary" : "Stable"): @r.ModelDeployment
                                 </span>
                                 <span class="badge @(r.ReflectionLoops > 0 ? "badge-purple" : "badge-green")">
                                     Self-Reflection: @r.ReflectionLoops revision(s)
@@ -85,7 +87,7 @@
                                 </div>
                             }
 
-                            <div class="msg-body">@r.Answer</div>
+                            <div class="msg-body" style="white-space: pre-wrap;">@r.Answer</div>
 
                             <div class="msg-actions">
                                 <button class="btn btn-sm btn-secondary" type="button" @onclick='() => GiveFeedback(item, "resolved")'>Resolved</button>
@@ -99,15 +101,25 @@
                         </div>
                     }
                 }
+                @if (_isSending)
+                {
+                    <div class="msg-agent">
+                        <div class="msg-badges">
+                            <span class="badge badge-blue">Processing…</span>
+                        </div>
+                        <div class="msg-body muted">Contacting Azure AI Foundry agent (Knowledge Base + Episodic Memory + Guardrails)…</div>
+                    </div>
+                }
             }
         </div>
 
         <form class="chat-input-row" @onsubmit="SubmitInput" @onsubmit:preventDefault>
             <input class="text-input"
                    type="text"
+                   disabled="@_isSending"
                    @bind="_inputText"
                    placeholder="Ask Contoso IT Helpdesk (e.g., VPN drops after macOS update, Docker proxy TLS error, BitLocker key)..." />
-            <button class="btn btn-primary" type="submit">Send</button>
+            <button class="btn btn-primary" type="submit" disabled="@_isSending">@(_isSending ? "Sending…" : "Send")</button>
         </form>
     </div>
 
@@ -239,18 +251,22 @@
     private string _inputText = string.Empty;
     private string _routeOverride = string.Empty;
     private int _xrayTab = 0;
+    private bool _isSending;
 
     private async Task SubmitInput()
     {
         var q = _inputText.Trim();
-        if (string.IsNullOrEmpty(q)) return;
+        if (string.IsNullOrEmpty(q) || _isSending) return;
         _inputText = string.Empty;
         await SendQuery(q, _routeOverride);
     }
 
     private async Task SendQuery(string query, string routeOverride)
     {
+        if (_isSending) return;
+        _isSending = true;
         _messages.Add(new ChatItem { IsUser = true, UserText = query });
+        StateHasChanged();
         try
         {
             var resp = await Orchestrator.HandleTurnAsync(new ChatTurnRequest
@@ -268,6 +284,15 @@
         catch (TokenRateLimitExceededException ex)
         {
             await OnNotify.InvokeAsync(ex.Message);
+        }
+        catch (Exception ex)
+        {
+            await OnNotify.InvokeAsync($"Agent request failed: {ex.Message}");
+        }
+        finally
+        {
+            _isSending = false;
+            StateHasChanged();
         }
     }
 
