@@ -2,7 +2,7 @@
 param location string = 'eastus2'
 
 @description('Azure AI Foundry account name')
-param accountName string = 'ithelpdesk2026-eastus2'
+param accountName string = 'contoso-it-helpdesk-foundry'
 
 @description('Azure AI Foundry project name')
 param projectName string = 'contoso-it-helpdesk'

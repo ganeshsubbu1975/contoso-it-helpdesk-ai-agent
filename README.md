@@ -67,13 +67,13 @@ az login
 az deployment group create --resource-group <your-rg> --template-file infra/foundry-eastus2.bicep
 
 # Deploy 60 runbooks, Memory Store, Agent, and run live smoke test:
-dotnet run --project src/ContosoItAgent.FoundryDeploy -- --endpoint https://ithelpdesk2026-eastus2.services.ai.azure.com/api/projects/contoso-it-helpdesk
+dotnet run --project src/ContosoItAgent.FoundryDeploy -- --endpoint https://<your-foundry-resource>.services.ai.azure.com/api/projects/<your-foundry-project>
 
 # Deploy V4 Canary (Plain-English Guided Mode + Smart IT Squad Routing) alongside V3 Stable:
-dotnet run --project src/ContosoItAgent.FoundryDeploy -- --deploy-v4 --endpoint https://ithelpdesk2026-eastus2.services.ai.azure.com/api/projects/contoso-it-helpdesk
+dotnet run --project src/ContosoItAgent.FoundryDeploy -- --deploy-v4 --endpoint https://<your-foundry-resource>.services.ai.azure.com/api/projects/<your-foundry-project>
 
 # Inspect live agents, Vector Stores, and Episodic Memories stored in Foundry:
-dotnet run --project src/ContosoItAgent.FoundryDeploy -- --inspect --endpoint https://ithelpdesk2026-eastus2.services.ai.azure.com/api/projects/contoso-it-helpdesk
+dotnet run --project src/ContosoItAgent.FoundryDeploy -- --inspect --endpoint https://<your-foundry-resource>.services.ai.azure.com/api/projects/<your-foundry-project>
 ```
 Uploads `data/runbooks.json` into a Foundry Vector Store (`contoso-it-runbooks-60`), provisions & seeds an Episodic Memory Store (`contoso-it-episodic-memory`), deploys Foundry Guardrails (`contoso-unsafe-it-workarounds` blocklist + `contoso-it-security-guardrail` RAI policy), attaches `FileSearchTool` + `MemorySearchPreviewTool` to `contoso-it-helpdesk-agent` (`gpt-4o`), and verifies both grounded KB recall and unsafe prompt blocking.
 

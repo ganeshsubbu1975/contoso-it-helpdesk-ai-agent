@@ -20,7 +20,13 @@ using OpenAI.VectorStores;
 
 var endpoint = GetArg(args, "--endpoint")
     ?? Environment.GetEnvironmentVariable("FOUNDRY_PROJECT_ENDPOINT")
-    ?? "https://ithelpdesk2026-eastus2.services.ai.azure.com/api/projects/contoso-it-helpdesk";
+    ?? "https://<your-foundry-resource>.services.ai.azure.com/api/projects/<your-foundry-project>";
+
+if (endpoint.Contains("<your-foundry-resource>", StringComparison.OrdinalIgnoreCase))
+{
+    Console.Error.WriteLine("Foundry project endpoint not configured. Pass --endpoint <url> or set FOUNDRY_PROJECT_ENDPOINT.");
+    return;
+}
 
 var runbooksArg = GetArg(args, "--runbooks");
 var evalFileArg = GetArg(args, "--eval-file");

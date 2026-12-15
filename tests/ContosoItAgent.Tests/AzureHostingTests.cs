@@ -84,7 +84,7 @@ public sealed class AzureHostingTests
 
         var foundryDirect = new AzureHostingOptions
         {
-            FoundryProjectEndpoint = "https://ithelpdesk2026-eastus2.services.ai.azure.com/api/projects/contoso-it-helpdesk"
+            FoundryProjectEndpoint = "https://contoso-foundry-eastus2.services.ai.azure.com/api/projects/contoso-it-helpdesk"
         };
         Assert.True(foundryDirect.IsFoundryDirectMode);
         Assert.Empty(foundryDirect.ValidateForLiveMode());
