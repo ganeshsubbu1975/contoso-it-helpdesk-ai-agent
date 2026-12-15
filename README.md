@@ -4,14 +4,12 @@ A **100% C# (.NET 10)** enterprise reference application with an interactive **B
 
 Supports both **zero-key Local Simulator Mode** (`SimulationMode = true`) and **Live Azure Container Apps Hosting** (`SimulationMode = false`).
 
-## Documentation (`docs/` & `storyboard/`)
+## Documentation (`docs/`)
 - [Case Study](docs/Microsoft_AI_Agent_Case_Study.docx)
 - [Product Requirements Document (PRD)](docs/Contoso_IT_Helpdesk_AI_Agent_PRD.docx)
 - [Technical Design Document (TDD)](docs/Contoso_IT_Helpdesk_AI_Agent_TDD.docx)
-- [Easy Cartoon Guide (Markdown)](storyboard/Easy_Visual_Guide.md) | [Easy Cartoon Guide (Word)](storyboard/Contoso_AI_Agent_Easy_Guide.docx)
-- [Groundedness, KB & Memory Blog (Word)](storyboard/Groundedness_KB_EpisodicMemory_Blog.docx) | [Markdown](storyboard/Blog_Storyboard.md)
-- [Groundedness, KB & Memory LinkedIn (Word)](storyboard/Groundedness_KB_EpisodicMemory_LinkedIn.docx) | [Markdown](storyboard/LinkedIn_Post.md)
-- [Full Architecture Storyboard Pack (Word)](storyboard/Contoso_AI_Agent_Storyboard.docx) | [Blog Pack](storyboard/Blog_Storyboard.docx) | [LinkedIn Pack](storyboard/LinkedIn_Post.docx)
+- [Architecture & Foundry Evals Deep Dive Deck (PPTX)](docs/Contoso_IT_Helpdesk_AI_Agent_Deep_Dive.pptx)
+- [Student Visual Lecture Deck (PPTX)](docs/Contoso_AI_Agent_Student_Lecture.pptx)
 
 ## Architecture Highlights (.NET 10 Solution — `ContosoItAgent.sln`)
 - **`src/ContosoItAgent.Core`**:
